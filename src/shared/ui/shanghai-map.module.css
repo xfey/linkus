@@ -1,17 +1,25 @@
-.districts { fill: #969d98; font-size: 9px; letter-spacing: .5px; paint-order: stroke; stroke: #eeefeb; stroke-width: 3px; pointer-events: none; }
-.north { stroke: #929992; stroke-width: 1; fill: none; }
-.north text { stroke: none; fill: #929992; font-size: 9px; text-anchor: middle; }
+.mapFrame { position: relative; width: 100%; height: 232px; overflow: hidden; border-radius: 18px; isolation: isolate; background: #fcfdfa; }
+.mapFrame[data-mode='preview'] { height: 148px; border-radius: 16px; }
+.mapFrame[data-mode='pick'] { height: 236px; }
+.map { width: 100%; height: 100%; background: #fcfdfa; font-family: inherit; touch-action: none; }
+.map :global(.leaflet-tile-pane) { filter: saturate(.28) contrast(.6) brightness(1.14); opacity: .4; }
+.mapFrame[data-source='osm'] .map :global(.leaflet-tile-pane) { opacity: .24; }
+.map :global(.leaflet-control-attribution) { font-family: inherit; font-size: 9px; line-height: 1.6; background: rgb(245 245 242 / 80%); color: #777d76; border-radius: 5px 0 0; padding: 1px 5px; }
+.map :global(.leaflet-control-attribution a) { color: #66716a; }
+.map :global(.leaflet-marker-icon) { outline: none; }
+.marker { background: none; border: 0; }
+.marker svg { width: 44px; height: 56px; overflow: visible; filter: drop-shadow(0 1px 3px rgb(62 95 78 / 8%)); }
+.marker svg > :first-child { fill: white; stroke: #a8c1b2; stroke-width: 1.5; }
+.marker text { fill: #252925; font: 600 12px system-ui; }
+.selectedMarker svg { filter: drop-shadow(0 3px 6px rgb(20 20 22 / 16%)); }
+.selectedMarker svg > :first-child { fill: #202622; stroke: white; stroke-width: 1.6; }
+.selectedMarker text, .doneMarker text { fill: white; }
+.doneMarker:not(.selectedMarker) svg > :first-child { fill: #4d876b; stroke: white; }
+.marker .tick { fill: none; stroke: white; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.marker:focus-visible svg { filter: drop-shadow(0 0 4px #4d876b); }
+.mapFrame[data-mode='preview'] .marker { cursor: default; }
+.mapNotice { position: absolute; left: 12px; top: 10px; z-index: 1000; font-size: 11px; color: #777d76; background: rgb(255 255 255 / 90%); border-radius: 10px; padding: 4px 8px; pointer-events: none; }
 .picker { min-width: 0; }
-.pickerMap { display: block; width: 100%; border-radius: 16px; touch-action: none; user-select: none; -webkit-user-select: none; }
-.route { fill: none; stroke: var(--color-pine); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-.pin { cursor: grab; outline: none; }
-.pin:active { cursor: grabbing; }
-.pinShadow { fill: rgb(20 20 22 / 13%); }
-.pinShape { transform-origin: 0 0; transition: transform .18s; }
-.pinShape path { fill: var(--color-ink); stroke: white; stroke-width: 1.5px; }
-.pinShape text { fill: white; font-size: 13px; font-weight: 600; pointer-events: none; }
-.pin[data-selected='true'] .pinShape, .pin:focus-visible .pinShape { transform: scale(1.15); }
-.pin:focus-visible .pinShape path { stroke: var(--color-pine); stroke-width: 3; }
 .stationNames { margin-top: 8px; }
 .stationRow { display: flex; align-items: center; min-height: 44px; border-bottom: 1px solid var(--color-line); }
 .stationRow label { display: flex; flex: 1; align-items: center; min-width: 0; gap: 12px; }

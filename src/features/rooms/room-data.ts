@@ -5,6 +5,11 @@ import { api, ApiError, mutationKey } from '../../shared/api/client';
 import { queryKeys } from '../../shared/api/query';
 import { useSession } from '../../shared/session/SessionProvider';
 
+export function feedGrouping(item: RoomFeedItemDTO, previous?: RoomFeedItemDTO) {
+  const separated = !previous || Date.parse(item.createdAt) - Date.parse(previous.createdAt) >= 5 * 60_000;
+  return { showTime: separated, grouped: !separated && item.kind === 'text' && previous?.kind === 'text' && item.userId === previous.userId };
+}
+
 export function useForeground() {
   const read = () => document.visibilityState === 'visible' && navigator.onLine;
   const [foreground, setForeground] = useState(read);

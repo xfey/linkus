@@ -1,6 +1,6 @@
-# LinkUs · 阶段 3 技术架构与共享契约 v1
+# LinkUs · 阶段 4 技术架构与共享契约 v1
 
-本文件基于完整阅读 00–03 与 5 张样张制定。功能以 01/03 为准；样张提供空间关系参考。按本轮补充意见，工业设计细节采用一致的优秀设计原则，不机械复刻样张。阶段 2 的真实 Express + SQLite Demo 已完成集成。阶段 3 增加视觉减法与轻量发布；共享层和跨 Track 修复由集成负责人串行处理，下面的 Track 所有权表保留阶段 1 分工背景，跨 Track 禁止直接导入的规则继续生效。
+本文件基于完整阅读 00–03 与 5 张样张制定。功能以 01/03 为准；样张提供空间关系参考。按本轮补充意见，工业设计细节采用一致的优秀设计原则，不机械复刻样张。阶段 2 的真实 Express + SQLite Demo 已完成集成。阶段 3 增加视觉减法与轻量发布，阶段 4 统一正式地图与精简内容布局；共享层和跨 Track 修复由集成负责人串行处理，下面的 Track 所有权表保留阶段 1 分工背景，跨 Track 禁止直接导入的规则继续生效。
 
 ## 1. 技术决策
 
@@ -12,7 +12,7 @@
 | 服务 | Node 24 LTS（兼容当前环境 Node 25）+ Express 5。开发使用 Vite middleware，生产托管构建产物，**同一个 Node 进程、同一个端口、同源 cookie/API/图片**。无需 CORS 与独立 BFF。 |
 | 存储 | better-sqlite3 12，SQLite WAL + 外键 + 短事务；不用 ORM/Redis/外部数据库。`.data/linkus.sqlite` 与 `.data/uploads/` 跨重启保留，迁移/种子均由 A 管理。 |
 | 图片 | Multer 2 限流式接收 + Sharp 0.35 解码校验、纠正朝向、缩边并移除 EXIF；真实文件落盘，返回 `/uploads/<随机名>.webp`，不保存 base64 或临时 blob URL。 |
-| 地图 | 共享 `ShanghaiMapCanvas` + `shanghai-geometry` 提供上海 SVG 路网/水系及 WGS84 正反投影。发布使用 `ShanghaiPinPicker` 固定视窗拖钉；打卡使用同一底图按实际站点自动聚焦。无外部瓦片、SDK、地图 Key 或定位拦截。 |
+| 地图 | 共享 `ShanghaiMapView` 使用 Leaflet + Carto Positron @2x（失败回退标准 OSM）。组队预览、打卡切站、发布 draggable 标记共用同一地图与 WGS84 坐标；无地图 Key、外部地理编码或定位拦截。 |
 | AI | A 在服务端用原生 fetch 对接兼容 Chat Completions 的可选接口；立即生成本地短语，后台最多 2.5s 润色。无 Key、断网、超时或无效结果均保留本地短语。**离线降级指 AI 无外网，不承诺整站离线写入。** |
 | 验证 | tsc、依赖边界检查、Vitest（契约/传输）、Playwright（Chromium + WebKit 的移动视口及桌面布局）。 |
 
@@ -62,8 +62,8 @@ linkus/
 | --- | --- | --- |
 | A | `server/**` | 全部 API/SQLite/图片/24h 关闭/推荐/AI/上海种子与图片。`server/index.ts` 导出 `createApiRouter()`；宿主已挂 `/api`、`/uploads`、`/seed`。 |
 | B | `src/features/discovery/**` | 2×4 引导、发现筛选和底条动态、组队/开房及任务足迹抽屉。`index.tsx` 导出 `OnboardingPage`、`DiscoverPage`、`DiscoveryOverlays`。 |
-| C | `src/features/rooms/**` | 多小队入口、聊天室与常驻任务卡、三形态独立打卡页/本地 SVG 地图。`index.tsx` 导出 `ActiveRoomsPage`、`ChatRoomPage`、`CheckInPage`。 |
-| D | `src/features/memories/**` | 结算、多人时间线、我的、他人档案、设置内体验身份。`index.tsx` 导出 `SettlementPage`、`TimelinePage`、`MyProfilePage`、`SettingsPage`、`ProfileOverlays`。 |
+| C | `src/features/rooms/**` | 多小队入口、聊天室与常驻任务卡、三形态独立打卡页 / 共享 OSM 地图适配。`index.tsx` 导出 `ActiveRoomsPage`、`ChatRoomPage`、`CheckInPage`。 |
+| D | `src/features/memories/**` | 结算、多人时间线、我的、他人档案、个人资料设置。`index.tsx` 导出 `SettlementPage`、`TimelinePage`、`MyProfilePage`、`SettingsPage`、`ProfileOverlays`。 |
 
 四路测试、样式、fixtures、素材、开发笔记均放回各自独占目录，不能写共享 `tests/` 或 `public/`，不能修改其他 Track 的 index。B/C/D 仅导入自己目录、`src/shared/` 与 `shared/contracts/`；A 仅导入自身与 `shared/contracts/`。跨 Track 无直接 import、无运行时注册竞态、无需修改根路由表。新增依赖、共享类型或组合入口的变更统一交集成负责人串行处理，禁止各路自行“顺手修共享”。
 
@@ -87,7 +87,7 @@ npm run build
 | `/active`、`/rooms/:roomId`、`/rooms/:roomId/check-in` | C | 多小队、聊天、独立打卡 |
 | `/tickets/:roomId/complete` | D | 完成提交后即时结算 |
 | `/tickets/:roomId?from=…` | D | 公共多人时间线；from 是 completion/footprints/profile/mine/chat |
-| `/me`、`/me/settings` | D | 个人票根及低调体验身份切换 |
+| `/me`、`/me/settings` | D | 个人票根及个人资料编辑 |
 | `/__ui` | 共享，仅开发 | 公共材质/手势验证页，生产无此路由与素材 |
 
 `src/shared/navigation/routes.ts` 生成 URL。通过 `useOverlays()` 的 `openCreateTask()` / `openSquad(taskId)` / `openFootprints(taskId)` / `openUser(userId)` 发意图；B 和 D 的 Overlay 导出已在根组合。头像从 B/C 进入 D 无互相导入；D 的「我也想玩」调用 B 抽屉同理。浮层栈只展示栈顶，关闭回到前一个，`closeAll()` 用于加入成功或进入时间线前清栈。可以在 feature host 保留自己的表单状态。
@@ -117,7 +117,7 @@ npm run build
 
 ## 5. REST v1（完整对应 api.ts 与 API Client）
 
-前缀 `/api`。JSON 请求；客户端自动带 `credentials: same-origin`。A 使用 SQLite sessions + 随机 HttpOnly cookie（Path=/、SameSite=Lax，HTTPS 时 Secure），GET session 无身份返回 user:null，不自动选示例用户。体验身份是 Demo 功能，不是认证系统；设置页通过 `/demo-identities` 列表选择。Session 写请求需同源校验。公开读接口不要求注册；写接口均要求当前会话，身份由 cookie 决定，绝不接受请求 body 中指定操作者。
+前缀 `/api`。JSON 请求；客户端自动带 `credentials: same-origin`。A 使用 SQLite sessions + 随机 HttpOnly cookie（Path=/、SameSite=Lax，HTTPS 时 Secure），GET session 无身份返回 user:null，不自动选示例用户。预置身份相关接口仅保留自动化联调兼容，产品设置页没有身份切换入口。Session 写请求需同源校验。公开读接口不要求注册；写接口均要求当前会话，身份由 cookie 决定，绝不接受请求 body 中指定操作者。
 
 统一成功：`{ data: T, meta: { requestId: string } }`。
 统一失败：`{ error: { code, message, fieldErrors?: Record<string,string[]> }, meta: { requestId } }`。不返回堆栈/密钥，不用 200 包错误。GET 为 200；新建任务/用户/房间/消息/打卡/图片首次为 201；其余为 200，DELETE 也返回 JSON。
@@ -207,7 +207,7 @@ App Shell 手机满屏安全区，桌面在中性画布内居中430px、最大�
 
 8 条红线逐项保留：玻璃仅控制层；无彩色渐变/霓虹；封面不堆标签；卡底条不挤按钮；创建不做巨型通栏；足迹抽屉不放转化；不显示结束时间/倒计时；无说教文案/弹窗轰炸。详情「我也想玩」仅在具体票根时间线的 footprints/profile 来源出现，调用 openSquad；主体页、足迹抽屉都不加它。
 
-### 阶段 3 交互选点与视觉减法
+### 阶段 3 交互选点与视觉减法（历史；地图与底条已由阶段 4 替代）
 
 `src/shared/ui/ShanghaiPinPicker.tsx` 是受控选点组件；上海 6 个片区锚点与最近片区算法在 `shared/contracts/shanghai.ts`，服务端与浏览器共用。`ShanghaiMapCanvas.tsx` 负责水系/路网/方位微字；发布固定视窗用正反投影，打卡自动适配已保存坐标，不跨 Track import。
 
@@ -249,7 +249,7 @@ curl http://localhost:3000/api/health
 
 阶段 3 实测记录（2026-12-06）：`typecheck`、`check:boundaries`、加锁生产 `build` 通过；Vitest 27/27，其中后端仅新增 2 条发布用例。加锁使用单服务 `PORT=3201 LINKUS_DATA_DIR=/tmp/linkus-stage3-e2e`、单 Chromium 390×844：触屏拖单地标、鼠标逐一拖路线钉、空白点击添第三站、按钮添第四站再删除、手动地名保护、真实封面上传/清除，以及三形态发布→聊天→打卡均通过。自定义三站坐标与服务端持久数据逐项一致；发现页可见新任务；10 张截图及 `verification.json` 保存于指定 `scratch/stage3-screenshots/`。浏览器 console/page/HTTP 错误为 0，服务与 Chromium 结束即清理。原有 17 张 assets 未改动。
 
-### 阶段 3 增量：九任务插画版种子 v2
+### 阶段 3 增量：九任务插画版种子 v2（历史；当前票根数量见阶段 4）
 
 新版策展库以 01 §6.3 为准，固定为 3 个单地标、3 条路线、3 个不限地点任务；不限地点精选为跨年共时、上海心愿、交换书单。新数据初始化 5 个开放房（武康秘密机位任务两房、苏州河与上海心愿活跃房、跨年预约房）、8 张多人历史票根（苏州河两张分别用 skyline/golden 首图），仍有暖场聊天与真实打卡播报。跨年预约房开始时间为下一个上海时间 12 月 31 日 23:00；不把尚未发生的跨年伪造为历史票根。
 
@@ -260,3 +260,19 @@ curl http://localhost:3000/api/health
 第一组 6 张封面通过 `server/seed/prepare-illustrations.mjs` 逐张转为 1200×900、质量 86 的 WebP，同时替换三个旧封面别名。新版默认发布封面为 `wukang_perspectives` / `suzhou_postcard` / `night_city`。思南、跨年、上海心愿封面先分别复用旧墙面、夜街、小店图到稳定路径 `sinan_clue.webp` / `new_year_eve.webp` / `city_wish.webp`，其余待补素材继续沿用已有图片；后续组图可直接覆盖同名文件，重跑转换脚本不会覆盖已有占位路径。原始 PNG 目录 `docs/assets/` 忽略入库，详细替换清单见 05。
 
 增量实测记录（2026-12-06）：`typecheck`、`check:boundaries`、`npm test`（28/28，其中 13 条后端用例）、加锁 `build` 全部通过；旧六任务库迁移经过两次重启，用户发布任务、上传、成员与打卡数据保持完整。使用 `flock /tmp/linkus-browser.lock`、单服务 `PORT=3201 LINKUS_DATA_DIR=/tmp/linkus-stage3-illustrations-nine-e2e`、单 Chromium 390×844 验证 9 任务的 3/3/3 分布、6 张高清插画、5 个开放房、苏州河不同票根首图、西岸三站打卡地图，以及跨年 / 上海心愿加入房间后隐藏地图的打卡页。console/page/HTTP 错误为 0，服务与浏览器已清理。指定目录中的 11 / 12 为原视口逐屏截图拼接的两张发现页长图（依次 5 张卡、4 张卡），覆盖全部 9 个任务，附 `illustrations-verification.json` 与复验脚本；01–10 保留此前阶段 3 验收记录。
+
+### 阶段 4：正式底图与内容减法
+
+`ShanghaiMapView` 直接管理 Leaflet 实例，卸载时移除地图 / ResizeObserver / 定时器；自定义 DivIcon、松绿折线、只读 148px 预览与两种交互态共享样式。Carto Positron 的 512px @2x 瓦片以 256px CSS 大小显示，网络失败、首次加载超时或收到非 512px 的 @2x 占位图时回退 `tile.openstreetmap.org`；主源失效后 5 分钟内复用 OSM，避免每次开图重复请求无效瓦片。不预取、批量下载或持久化第三方瓦片；版权为 OpenStreetMap contributors / CARTO。标记使用 DOM 属性写入地名，避免把用户输入拼进 HTML。鼠标、触屏由 Leaflet dragging 处理；键盘箭头也可微调，手动编辑的名称保持不变。
+
+发布形态分段通过 BottomSheet.fixedTop 放在滚动区外。打卡页面变为地图 / 站点胶囊 / 单一创作区；非最后一站主按钮发到聊天室，最后一站主按钮完成并生成票根，无独立结算次入口；时间线每条打卡独立头像节点，无站序与嵌套白框。聊天按 5 分钟时间段和连续作者折叠重复元信息。发现卡为 16:10，短钩子不截断，底条只显示小队数与短元信息，入口文案「参加」；任务足迹入口移到组队抽屉顶部。
+
+`seed:concise-copy:v3` 更新九个策展任务的短钩子与节点提示，保留用户创建任务。`seed:two-histories:v4` 仅移除具名且无用户参与的旧封闭种子房，保留苏州河三站各一图，新增思南三位队友各一图；用户创建房间、上传、成员、打卡与幂等记录保留。新库固定 9 任务、5 开放房、2 历史票根。5 张头像按指定拼图坐标提取、居中裁方，输出 320×320 / quality 84 / effort 6。10 张封面统一 960×720、WebP quality 82 / effort 6（Mitchell 缩放）；3 个旧别名同步，原始 PNG 忽略入库，统计见 05。
+
+HTTP 入口 `createHttpApp` 设置 `app.set('trust proxy', 1)`；单层反代需保留 Host 并设置 X-Forwarded-Proto，HTTPS 下 `req.secure` 驱动 Secure Cookie，同源比较使用代理后的协议。也可通过 LINKUS_PUBLIC_ORIGIN 显式固定公开原点。此改动不代表已部署域名或新增完整账号体系。
+
+阶段 4 实测记录（2026-12-06）：`npm run typecheck`、`npm run check:boundaries`、`npm test`（27/27）及加锁 `npm run build` 全部通过。以 `flock /tmp/linkus-browser.lock`、单生产服务 `PORT=3202 LINKUS_DATA_DIR=/tmp/linkus-stage4-e2e`、单 Chromium 390×844 验证：9 任务 / 5 开放房 / 2 历史票根、10 张 960×720 封面和 5 张 320×320 头像、16:10 卡片短钩子完整呈现、足迹新入口、三处地图、单地标点选、不限地点隐藏、路线鼠标与触屏拖钉、加站至 4 再删除、手动命名保持、形态分段固定、真实上传与发布、三站坐标持久化、聊天 / 打卡 / 结算，以及无身份切换的设置页；路线最后一站以唯一主按钮原子提交并结算，预置碰头备注与验收填充句已移除；HTTPS 转发请求返回 Secure Cookie。最终 console / page / HTTP 错误均为 0。
+
+本环境 Carto @2x 实测返回 HTTP 200 的 256px “API KEY REQUIRED” 占位图，已依据预期 512px 尺寸识别并自动回退；最终三处均展示真实标准 OpenStreetMap 上海路网。回退在 Leaflet 当前瓦片回调结束后执行，避免同步移除图层产生悬空引用。保留浏览器 Referer、正常缓存与版权角标，不抓取离线瓦片。
+
+全套 11 张截图与 `verification.json`、复验脚本保存于 `/home/ubuntu/.gemini/antigravity-cli/brain/e5e68faa-9132-48a8-a1c6-7b82bd506ec2/scratch/stage4-screenshots/`；03 为原 390×844 视口逐屏拼接长图，包含全部 9 任务，11 为 1280×860 桌面居中预览。01 在选中动画结束、昵称聚焦时拍摄。生产服务和 Chromium 已通过 finally / trap 清理。10 张封面合计 783.6 KiB，5 张头像合计 71.4 KiB，原始 PNG 未入 Git。

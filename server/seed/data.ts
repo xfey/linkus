@@ -17,16 +17,17 @@ const notes: Record<string, [string, string][]> = {
   ],
   'sinan-clue': [
     ['sinan_clue', '暗号：顺着墙上的树影走，找那扇被藤蔓藏住的小窗。'],
-    ['autumn_wall', '揭晓啦，原来大家都路过了这块不起眼的红砖转角。'],
+    ['wukang_perspectives', '树影给这扇小窗描了一圈边，猜猜我停在哪个转角？'],
+    ['city_wish', '找到啦，原来你说的秘密就藏在这一抹墨绿里。'],
   ],
   'wukang-leaves': [
     ['five_leaves', '最难找的紫红色，竟然藏在邮筒边。'],
     ['autumn_wall', '红砖墙下排开五片叶子，今天的秋天很完整。'],
   ],
   'suzhou-postcard': [
-    ['suzhou_skyline', '我抽到胶片暖橘，把今天的晚霞收进第一格明信片。'],
-    ['river_reflect', '水面倒影这一签没白抽，老房子像一幅会动的油画。'],
-    ['suzhou_golden', '光影剪影这格拍好了，三张拼起来，才发现我们看的是同一片晚霞。'],
+    ['suzhou_postcard', '我抽到胶片暖橘，把今天的晚霞收进第一格明信片。'],
+    ['westbund_outdoor', '水面倒影这一签没白抽，晚风把金光揉进了河面。'],
+    ['night_city', '最后一格留给入夜后的街角，三张明信片拼好，刚好道别。'],
   ],
   'anfu-gems': [
     ['anfu_shops', '我的私藏小店门口有把小椅子，走累了总想在这里坐一会儿。'],
@@ -50,75 +51,71 @@ const notes: Record<string, [string, string][]> = {
 
 /** Versioned seeds preserve user data and dates across restarts and catalog upgrades. */
 export function seedDatabase(db: Database.Database, now = Date.now()) {
-  db.transaction(() => {
-    if (db.prepare("SELECT 1 FROM metadata WHERE key = 'seed:v1'").get()) return;
-    const users = people.map(person => ({ id: `demo-${person.id}`, nickname: person.nickname,
-      avatar: catalog.avatars.find(avatar => avatar.id === person.id)!.url,
-      interestTags: person.tags, joinedAt: iso(now - (person.days - 1) * DAY - 3_600_000) } satisfies User));
-    for (const user of users) db.prepare('INSERT INTO users VALUES (@id,@nickname,@avatar,@interestTags,@joinedAt,1)')
-      .run({ ...user, interestTags: JSON.stringify(user.interestTags) });
-    for (const task of tasks) db.prepare('INSERT INTO tasks VALUES (?,?)').run(task.id, JSON.stringify(task));
-
-    const feed = (roomId: string, userId: string | null, time: number, data: Partial<RoomFeedItem>) => {
-      const item = { id: eventId(db, 'feed'), roomId, userId, content: '', images: [], stepIndex: null, createdAt: iso(time), ...data } as RoomFeedItem;
-      insertFeed(db, item);
-    };
-    const checkIn = (roomId: string, userId: string, taskId: string, node: number, time: number) => {
-      const task = tasks.find(task => task.id === taskId)!;
-      const [photo, note] = notes[taskId]![roomId === 'memory-sunset-2' && node === 0 ? 2 : node % notes[taskId]!.length]!;
-      const item: CheckIn = { id: eventId(db, 'checkin'), roomId, userId,
-        stepIndex: task.type === 'anywhere' ? null : task.type === 'landmark' ? 0 : node % task.steps.length,
-        images: [`/seed/${photo}.webp`], note, createdAt: iso(time) };
-      insertCheckIn(db, item);
-      feed(roomId, userId, time, { kind: 'checkin_card', checkInId: item.id, content: note, images: item.images, stepIndex: item.stepIndex });
-    };
-    const createRoom = (id: string, taskId: string, memberIds: string[], start: number, capacity: number, closed: boolean, note: string) => {
-      const first = closed ? start + 70 * 60_000 : null;
-      db.prepare('INSERT INTO rooms VALUES (?,?,?,?,?,?,?,?,?)').run(id, taskId, `demo-${memberIds[0]}`, iso(start), capacity, note,
-        closed ? 'closed' : start <= now ? 'active' : 'recruiting', first === null ? null : iso(first), first === null ? null : iso(first + DAY));
-      memberIds.forEach((user, index) => {
-        const userId = `demo-${user}`;
-        db.prepare('INSERT INTO room_members VALUES (?,?,?,?,?,?)').run(id, userId, index === 0 ? 'host' : 'member',
-          closed ? 'completed' : 'joined', iso(start - (30 - index) * 60_000), first === null ? null : iso(first + index * 60_000));
-        feed(id, userId, start - (30 - index) * 60_000, { kind: 'system', event: 'joined', content: `${users.find(u => u.id === userId)!.nickname} 加入了小队` });
-      });
-      return first;
-    };
-
+  const users = people.map(person => ({ id: `demo-${person.id}`, nickname: person.nickname,
+    avatar: catalog.avatars.find(avatar => avatar.id === person.id)!.url,
+    interestTags: person.tags, joinedAt: iso(now - (person.days - 1) * DAY - 3_600_000) } satisfies User));
+  const feed = (roomId: string, userId: string | null, time: number, data: Partial<RoomFeedItem>) => {
+    const item = { id: eventId(db, 'feed'), roomId, userId, content: '', images: [], stepIndex: null, createdAt: iso(time), ...data } as RoomFeedItem;
+    insertFeed(db, item);
+  };
+  const checkIn = (roomId: string, userId: string, taskId: string, node: number, time: number) => {
+    const task = tasks.find(task => task.id === taskId)!;
+    const [photo, note] = notes[taskId]![node % notes[taskId]!.length]!;
+    const item: CheckIn = { id: eventId(db, 'checkin'), roomId, userId,
+      stepIndex: task.type === 'anywhere' ? null : task.type === 'landmark' ? 0 : node % task.steps.length,
+      images: [`/seed/${photo}.webp`], note, createdAt: iso(time) };
+    insertCheckIn(db, item);
+    feed(roomId, userId, time, { kind: 'checkin_card', checkInId: item.id, content: note, images: item.images, stepIndex: item.stepIndex });
+  };
+  const createRoom = (id: string, taskId: string, memberIds: string[], start: number, capacity: number, closed: boolean, note: string) => {
+    const first = closed ? start + 70 * 60_000 : null;
+    db.prepare('INSERT INTO rooms VALUES (?,?,?,?,?,?,?,?,?)').run(id, taskId, `demo-${memberIds[0]}`, iso(start), capacity, note,
+      closed ? 'closed' : start <= now ? 'active' : 'recruiting', first === null ? null : iso(first), first === null ? null : iso(first + DAY));
+    memberIds.forEach((user, index) => {
+      const userId = `demo-${user}`;
+      db.prepare('INSERT INTO room_members VALUES (?,?,?,?,?,?)').run(id, userId, index === 0 ? 'host' : 'member',
+        closed ? 'completed' : 'joined', iso(start - (30 - index) * 60_000), first === null ? null : iso(first + index * 60_000));
+      feed(id, userId, start - (30 - index) * 60_000, { kind: 'system', event: 'joined', content: `${users.find(u => u.id === userId)!.nickname} 加入了小队` });
+    });
+    return first;
+  };
+  const seedHistory = () => {
     const history: [string, string, number, string[], string][] = [
-      ['memory-leaves-1', 'wukang-leaves', 10, ['aman', 'chen'], '红砖墙下的五种秋天'],
-      ['memory-sunset-1', 'suzhou-postcard', 9, ['chen', 'lin', 'aman'], '抽到暖橘色，把晚霞寄给你'],
-      ['memory-anfu', 'anfu-gems', 7, ['lin', 'zhou'], '你带路的那家店，我已经偷偷记下'],
-      ['memory-westbund', 'westbund-outdoor', 6, ['chen', 'zhou'], '沿江走三站，把心事交给江风'],
-      ['memory-wish', 'city-wish', 3, ['lin', 'lu'], '替远方的你，走过这条上海小街'],
-      ['memory-book', 'weekly-book', 2, ['zhou', 'lu'], '隔着城市，交换一个折角'],
-      ['memory-perspectives', 'wukang-perspectives', 5, ['aman', 'lin'], '换个机位，认识你眼里的武康大楼'],
-      ['memory-sunset-2', 'suzhou-postcard', 2, ['chen', 'aman', 'lu'], '最后一格，是你镜头里的那道光'],
+      ['memory-sunset-1', 'suzhou-postcard', 9, ['chen', 'lin', 'aman'], '三张照片，拼成一张苏州河明信片'],
+      ['memory-sinan', 'sinan-clue', 3, ['lin', 'zhou', 'lu'], '循着线索，找到彼此眼里的小角落'],
     ];
     for (const [id, taskId, days, members, title] of history) {
+      if (db.prepare('SELECT 1 FROM rooms WHERE id = ?').get(id)) continue;
       const start = now - days * DAY - 3_600_000;
-      const first = createRoom(id, taskId, members, start, tasks.find(task => task.id === taskId)!.capacityRange[1], true, '那天，和新朋友慢慢走了一段。')!;
+      const first = createRoom(id, taskId, members, start, tasks.find(task => task.id === taskId)!.capacityRange[1], true, '')!;
       members.forEach((user, index) => {
-        const nodeCount = tasks.find(task => task.id === taskId)!.type === 'route' ? 3 : 1;
-        for (let node = 0; node < nodeCount; node++) checkIn(id, `demo-${user}`, taskId, nodeCount === 1 ? index : node, start + (12 + node * 17 + index * 2) * 60_000);
+        checkIn(id, `demo-${user}`, taskId, index, start + (12 + index * 17) * 60_000);
         feed(id, `demo-${user}`, first + index * 60_000, { kind: 'complete_notice', ticketRoomId: id, content: '完成了这次小任务，留下一张共同票根' });
       });
       db.prepare('INSERT INTO ticket_memories VALUES (?,?,?,?,?,?)').run(id, title, 'local', 'ready', members.length, iso(first + (members.length - 1) * 60_000));
       feed(id, null, first + DAY, { kind: 'system', event: 'closed', content: '这次小队已归档，回忆留在票根里' });
     }
+  };
+  db.transaction(() => {
+    if (db.prepare("SELECT 1 FROM metadata WHERE key = 'seed:v1'").get()) return;
+    for (const user of users) db.prepare('INSERT INTO users VALUES (@id,@nickname,@avatar,@interestTags,@joinedAt,1)')
+      .run({ ...user, interestTags: JSON.stringify(user.interestTags) });
+    for (const task of tasks) db.prepare('INSERT INTO tasks VALUES (?,?)').run(task.id, JSON.stringify(task));
+
+    seedHistory();
     const shanghaiYear = new Date(now + 8 * 3_600_000).getUTCFullYear();
     const thisNewYear = Date.UTC(shanghaiYear, 11, 31, 15); // Shanghai 12/31 23:00.
     const nextNewYear = thisNewYear >= now ? thisNewYear : Date.UTC(shanghaiYear + 1, 11, 31, 15);
-    const openRooms: [string, string, string[], number, number, string][] = [
-      ['room-wukang-afternoon', 'wukang-perspectives', ['aman', 'lin'], 90, 4, '武康大楼街角碰头，我背米色帆布包，拍完一起换机位。'],
-      ['room-wukang-tomorrow', 'wukang-perspectives', ['zhou'], 1440, 4, '每人带一个秘密机位，慢慢走，不赶路。'],
-      ['room-suzhou-now', 'suzhou-postcard', ['chen', 'aman', 'lin'], -35, 4, '外白渡桥北口栏杆旁，手里拿杯咖啡。'],
-      ['room-wish-now', 'city-wish', ['lin', 'zhou', 'chen'], -20, 4, '在这里认领一个心愿，路过时替远方朋友去看看。'],
-      ['room-new-year-eve', 'new-year-eve', ['lu', 'zhou'], (nextNewYear - now) / 60_000, 6, '12 月 31 日晚 11 点见，带一句想留给新年的话来。'],
+    const openRooms: [string, string, string[], number, number][] = [
+      ['room-wukang-afternoon', 'wukang-perspectives', ['aman', 'lin'], 90, 4],
+      ['room-wukang-tomorrow', 'wukang-perspectives', ['zhou'], 1440, 4],
+      ['room-suzhou-now', 'suzhou-postcard', ['chen', 'aman', 'lin'], -35, 4],
+      ['room-wish-now', 'city-wish', ['lin', 'zhou', 'chen'], -20, 4],
+      ['room-new-year-eve', 'new-year-eve', ['lu', 'zhou'], (nextNewYear - now) / 60_000, 6],
     ];
-    for (const [id, taskId, members, minutes, capacity, note] of openRooms) {
+    for (const [id, taskId, members, minutes, capacity] of openRooms) {
       const start = now + minutes * 60_000;
-      createRoom(id, taskId, members, start, capacity, false, note);
+      createRoom(id, taskId, members, start, capacity, false, '');
       // Warm-up conversations are always in the past, even when the room starts tomorrow.
       db.prepare('UPDATE room_members SET joinedAt = ? WHERE roomId = ?').run(iso(now - 50 * 60_000), id);
       db.prepare('UPDATE feed SET createdAt = ? WHERE roomId = ?').run(iso(now - 50 * 60_000), id);
@@ -156,5 +153,53 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
     }
     // Existing rooms, memberships, check-ins and immutable idempotent responses survive.
     db.prepare("INSERT INTO metadata VALUES ('seed:curated-nine:v2',?)").run(iso(now));
+  }).immediate();
+  db.transaction(() => {
+    if (db.prepare("SELECT 1 FROM metadata WHERE key = 'seed:concise-copy:v3'").get()) return;
+    for (const task of tasks) db.prepare('UPDATE tasks SET data = ? WHERE id = ?').run(JSON.stringify(task), task.id);
+    db.prepare("INSERT INTO metadata VALUES ('seed:concise-copy:v3',?)").run(iso(now));
+  }).immediate();
+  db.transaction(() => {
+    if (db.prepare("SELECT 1 FROM metadata WHERE key = 'seed:two-histories:v4'").get()) return;
+    const formerMeetups = [
+      ['room-wukang-afternoon', '武康大楼街角碰头，我背米色帆布包，拍完一起换机位。'],
+      ['room-wukang-tomorrow', '每人带一个秘密机位，慢慢走，不赶路。'],
+      ['room-suzhou-now', '外白渡桥北口栏杆旁，手里拿杯咖啡。'],
+      ['room-wish-now', '在这里认领一个心愿，路过时替远方朋友去看看。'],
+      ['room-new-year-eve', '12 月 31 日晚 11 点见，带一句想留给新年的话来。'],
+    ];
+    for (const [id, note] of formerMeetups) db.prepare("UPDATE rooms SET meetupNote = '' WHERE id = ? AND meetupNote = ?").run(id, note);
+    // Only retire named, closed seed rooms; never remove user-created participation.
+    const retired = ['memory-leaves-1', 'memory-leaves-2', 'memory-sunset-2', 'memory-anfu', 'memory-westbund', 'memory-night', 'memory-wish', 'memory-book', 'memory-perspectives'];
+    for (const roomId of retired) {
+      if (!db.prepare("SELECT 1 FROM rooms WHERE id = ? AND status = 'closed'").get(roomId)) continue;
+      const members = db.prepare('SELECT userId FROM room_members WHERE roomId = ?').all(roomId) as { userId: string }[];
+      if (members.some(member => !users.some(user => user.id === member.userId))) continue;
+      db.prepare('DELETE FROM feed WHERE roomId = ? OR ticketRoomId = ?').run(roomId, roomId);
+      for (const table of ['ticket_memories', 'check_ins', 'room_members']) db.prepare(`DELETE FROM ${table} WHERE roomId = ?`).run(roomId);
+      db.prepare('DELETE FROM rooms WHERE id = ?').run(roomId);
+    }
+    // Keep one seeded photo per station in the original Suzhou ticket, preserving its date.
+    const rows = db.prepare("SELECT id, userId, stepIndex FROM check_ins WHERE roomId = 'memory-sunset-1' ORDER BY createdAt,id").all() as { id: string; userId: string; stepIndex: number }[];
+    if (rows.every(row => ['demo-chen', 'demo-lin', 'demo-aman'].includes(row.userId))) {
+      const keep = ['demo-chen', 'demo-lin', 'demo-aman'].map((userId, index) => rows.find(row => row.userId === userId && row.stepIndex === index)?.id);
+      if (keep.every(Boolean)) for (const row of rows) if (!keep.includes(row.id)) {
+        db.prepare('DELETE FROM feed WHERE checkInId = ?').run(row.id);
+        db.prepare('DELETE FROM check_ins WHERE id = ?').run(row.id);
+      }
+    }
+    // Replace only legacy seed placeholders with clear illustrations until dedicated photos arrive.
+    for (const [index, previous] of [['0', 'suzhou_skyline'], ['1', 'river_reflect'], ['2', 'suzhou_golden']] as const) {
+      const [image, note] = notes['suzhou-postcard']![Number(index)]!;
+      const replacements = db.prepare("SELECT id FROM check_ins WHERE roomId = 'memory-sunset-1' AND stepIndex = ? AND userId IN ('demo-chen','demo-lin','demo-aman') AND images = ?")
+        .all(Number(index), JSON.stringify([`/seed/${previous}.webp`])) as { id: string }[];
+      for (const { id } of replacements) {
+        const images = JSON.stringify([`/seed/${image}.webp`]);
+        db.prepare('UPDATE check_ins SET images = ?, note = ? WHERE id = ?').run(images, note, id);
+        db.prepare("UPDATE feed SET images = ?, content = ? WHERE checkInId = ? AND kind = 'checkin_card'").run(images, note, id);
+      }
+    }
+    seedHistory();
+    db.prepare("INSERT INTO metadata VALUES ('seed:two-histories:v4',?)").run(iso(now));
   }).immediate();
 }

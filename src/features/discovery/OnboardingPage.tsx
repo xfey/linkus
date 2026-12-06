@@ -49,7 +49,7 @@ export function OnboardingPage() {
   return <section className={styles.page}>
     <header className={styles.heading}>
       <h1>最近想怎么逛上海？</h1>
-      <p aria-live="polite">挑 2~4 个喜欢的节奏 · 已选 {tags.length} 个</p>
+      <p aria-live="polite">挑 2–4 个喜欢的节奏</p>
     </header>
     {catalog.isPending && <div className={styles.interests} role="status" aria-label="正在载入兴趣">
       {Array.from({ length: 8 }, (_, index) => <div key={index} className={styles.placeholder} />)}
@@ -66,7 +66,7 @@ export function OnboardingPage() {
           onClick={() => setTags(current => selected ? current.filter(id => id !== interest.id) : [...current, interest.id])}>
           <span className={styles.interestIcon}><Icon size={21} aria-hidden="true" /></span>
           {selected && <motion.span className={styles.check} initial={reduce ? false : { scale: .5 }} animate={{ scale: 1 }} transition={springs.selection}><Check size={10} aria-hidden="true" /></motion.span>}
-          <span className={styles.interestWords}><strong>{interest.label}</strong><span>{interest.subtitle}</span></span>
+          <span className={styles.interestWords}><strong>{interest.label}</strong></span>
         </motion.button>;
       })}
     </div>}
@@ -79,7 +79,6 @@ export function OnboardingPage() {
               <Avatar user={{ id: option.id, nickname: option.label, avatar: option.url }} size={36} />
             </button>)}
           </div>
-          <span className={styles.avatarHint}>选个头像</span>
         </div>
         <div className={styles.identityRow}>
           <label className={styles.nickname}><span className="sr-only">昵称</span>

@@ -26,21 +26,21 @@ function FilterPanel({ filters, onChange, catalog, facets, total, fetching }: {
   facets?: TaskListDTO['facets']; total?: number; fetching: boolean;
 }) {
   return <>
-    <fieldset className={styles.filterGroup}><legend>想怎么玩</legend><div className={styles.chips}>
+    <fieldset className={styles.filterGroup}><legend>玩法</legend><div className={styles.chips}>
       {taskTypes.map(type => <button key={type.id} type="button" className={styles.filterChip} aria-pressed={filters.types?.includes(type.id) ?? false}
         onClick={() => onChange({ ...filters, types: toggle(filters.types, type.id) })}>
         {type.label}<span>{facets?.types[type.id] ?? '—'}</span>
       </button>)}
     </div></fieldset>
-    <fieldset className={styles.filterGroup}><legend>几个人</legend><div className={styles.chips}>
+    <fieldset className={styles.filterGroup}><legend>组队</legend><div className={styles.chips}>
       {(['solo', 'group'] as const).map(value => <button key={value} type="button" className={styles.filterChip} aria-pressed={filters.participation === value}
         onClick={() => onChange({ ...filters, participation: filters.participation === value ? undefined : value })}>{value === 'solo' ? '单人' : '多人'}</button>)}
       <button type="button" className={styles.filterChip} aria-pressed={filters.recruitingOnly ?? false}
         onClick={() => onChange({ ...filters, recruitingOnly: filters.recruitingOnly ? undefined : true })}>
-        {filters.recruitingOnly ? <Check size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}仅看组队中
+        {filters.recruitingOnly ? <Check size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}组队中
       </button>
     </div></fieldset>
-    {catalog && <fieldset className={styles.filterGroup}><legend>喜欢的节奏</legend><div className={styles.chips}>
+    {catalog && <fieldset className={styles.filterGroup}><legend>兴趣</legend><div className={styles.chips}>
       {catalog.interests.map(interest => <button key={interest.id} type="button" className={styles.filterChip} aria-pressed={filters.tags?.includes(interest.id) ?? false}
         onClick={() => onChange({ ...filters, tags: toggle(filters.tags, interest.id) })}>
         {interest.label}<span>{facets?.tags[interest.id] ?? '—'}</span>

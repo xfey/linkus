@@ -1,12 +1,9 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronLeft } from 'lucide-react';
 import { LIMITS } from '../../../shared/contracts';
 import type { InterestTag, User } from '../../../shared/contracts';
-import { api } from '../../shared/api/client';
-import { queryKeys } from '../../shared/api/query';
 import { useSession } from '../../shared/session/SessionProvider';
 import { routes } from '../../shared/navigation/routes';
 import { Avatar, PillButton } from '../../shared/ui';
@@ -33,11 +30,6 @@ function ProfileForm({ user }: { user: User }) {
   const [validation, setValidation] = useState<string | null>(null);
   const busyRef = useRef(false);
   const busy = session.isChangingIdentity || pending !== null;
-  const identities = useQuery({
-    queryKey: [...queryKeys.scope(user.id), 'demo-identities'],
-    queryFn: ({ signal }) => api.session.identities({ signal }),
-    enabled: !session.isChangingIdentity,
-  });
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busyRef.current) return;
@@ -52,20 +44,9 @@ function ProfileForm({ user }: { user: User }) {
     } catch { /* The shared session retains the error across SessionGate remounts. */ }
     finally { busyRef.current = false; setPending(null); }
   };
-  const switchTo = async (userId: string) => {
-    if (busyRef.current || userId === user.id) return;
-    busyRef.current = true;
-    setPending(userId);
-    try {
-      await session.switchIdentity(userId);
-      navigate(routes.me, { replace: true });
-    } catch { /* Render session.error in place, including after a failed switch. */ }
-    finally { busyRef.current = false; setPending(null); }
-  };
   return <>
     {session.error && <p role="alert" className={styles.formError}>{session.error.message}</p>}
     <form onSubmit={event => { void save(event); }} className={styles.profileForm}>
-      <h2>个人资料</h2>
       <fieldset disabled={busy} className={styles.formGroup}><legend>头像</legend>
         <div className={styles.avatarChoices}>
           {catalog.data?.avatars.map(option => <button type="button" className={styles.avatarChoice} key={option.id} aria-label={option.label} aria-pressed={avatar === option.url} onClick={() => setAvatar(option.url)}><Avatar user={{ id: option.id, nickname: option.label, avatar: option.url }} size={52} />{avatar === option.url && <Check size={12} className={styles.avatarCheck} />}</button>)}
@@ -83,12 +64,6 @@ function ProfileForm({ user }: { user: User }) {
       {validation && <p role="alert" className={styles.formError}>{validation}</p>}
       <PillButton type="submit" busy={pending === 'save'} disabled={busy || !catalog.data} className={styles.saveButton}>保存资料</PillButton>
     </form>
-    <section className={styles.identities} aria-label="切换体验身份">
-      <div className={styles.identityHeading}><h2>切换体验身份</h2><span className="meta">Demo 调试</span></div>
-      {!identities.data && (identities.isError ? <RequestError error={identities.error} retry={() => { void identities.refetch(); }} /> : <LoadingNote>正在准备体验身份…</LoadingNote>)}
-      <div className={styles.identityList}>{identities.data?.items.map(identity => <button type="button" className={styles.identityOption} key={identity.id} disabled={busy || identity.id === user.id} aria-label={`切换为${identity.nickname}`} aria-current={identity.id === user.id ? 'true' : undefined} aria-busy={pending === identity.id || undefined} onClick={() => { void switchTo(identity.id); }}>
-        <Avatar key={identity.avatar} user={identity} size={36} /><span>{identity.nickname}</span>{identity.id === user.id && <span className={styles.currentIdentity}>当前</span>}
-      </button>)}</div>
-    </section>
+
   </>;
 }

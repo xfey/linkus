@@ -105,9 +105,9 @@ export function CreateTaskSheet({ open }: { open: boolean }) {
       if (failure instanceof ApiError && failure.status === 401) void session.refresh();
     } finally { if (write.current === controller) write.current = null; if (alive.current) setPending(false); }
   }
-  return <BottomSheet open={open} onClose={() => { if (!pending) close(); }} title="发个新玩法" size="tall">
+  return <BottomSheet open={open} onClose={() => { if (!pending) close(); }} title="发个新玩法" size="tall" fixedTop={<div className={styles.shapes} role="group" aria-label="任务形态">{shapes.map(shape => <button key={shape.type} type="button" aria-pressed={shape.type === type} disabled={busy} onClick={() => { setType(shape.type); setError(undefined); }}>{shape.label}</button>)}</div>}>
     <form className={styles.form} onSubmit={event => { void submit(event); }}>
-      <div className={styles.shapes} role="group" aria-label="任务形态">{shapes.map(shape => <button key={shape.type} type="button" aria-pressed={shape.type === type} disabled={busy} onClick={() => { setType(shape.type); setError(undefined); }}>{shape.label}</button>)}</div>
+
       <div className={styles.basics}>
         <input aria-label="任务名" placeholder="给玩法起个名字" value={title} maxLength={24} required disabled={busy} onChange={event => setTitle(event.target.value)} />
         <textarea aria-label="玩法描述" placeholder="想一起做点什么？" value={description} maxLength={160} rows={2} required disabled={busy} onChange={event => setDescription(event.target.value)} />

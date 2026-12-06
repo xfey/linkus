@@ -120,12 +120,12 @@ try {
     await page.screenshot({ path: `${output}/discover-${width}.png` });
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByTestId('discovery-task-card').first().locator('[data-kind="footprints"]').waitFor();
+  assert.equal(await page.getByTestId('task-footer').getByText(/份足迹|差\s*\d/).count(), 0);
   assert.ok(layouts.every(layout => layout.gap >= 12 && layout.rows === 2 && layout.contained && layout.white));
-  console.log('PASS 3/5 任务卡：390/320px 两行白底条、安全间距、动态轮播');
+  console.log('PASS 3/5 任务卡：390/320px 两行白底条、安全间距、精简组队状态');
 
   // 4. Same-level join/create cards, full rooms, profile return, Shanghai time and retry.
-  await page.getByTestId('discovery-task-card').first().getByRole('button', { name: '去组队', exact: true }).click();
+  await page.getByTestId('discovery-task-card').first().getByRole('button', { name: '参加', exact: true }).click();
   let sheet = page.getByRole('dialog', { name: tasks[0]!.title, exact: true });
   await sheet.getByTestId('public-room-card').first().waitFor();
   const join = sheet.getByRole('button', { name: '加入', exact: true });
@@ -144,7 +144,7 @@ try {
   await sheet.getByRole('button', { name: '加入', exact: true }).click();
   await page.waitForURL('**/rooms/open');
   await page.goto(`${base}/discover`);
-  await page.getByTestId('discovery-task-card').first().getByRole('button', { name: '去组队', exact: true }).click();
+  await page.getByTestId('discovery-task-card').first().getByRole('button', { name: '参加', exact: true }).click();
   sheet = page.getByRole('dialog', { name: tasks[0]!.title, exact: true });
   const wallTime = new Date(Date.now() + 2 * 86400_000 + 8 * 3600_000).toISOString().slice(0, 16);
   await sheet.getByLabel('开始时间（上海时间）').fill(wallTime);
@@ -161,10 +161,13 @@ try {
 
   // 5. Pure footprints browsing, empty state and the shared timeline URL.
   await page.goto(`${base}/discover`);
-  await page.getByRole('button', { name: `查看${tasks[1]!.title}的任务足迹，0份` }).click();
+  await page.getByTestId('discovery-task-card').nth(1).getByRole('button', { name: '参加', exact: true }).click();
+  await page.getByRole('button', { name: '查看任务足迹', exact: true }).click();
   await page.getByText('还没有人留下足迹，等你来写第一张票根').waitFor();
   await page.getByRole('dialog').getByRole('button', { name: '关闭抽屉' }).click();
-  await page.getByRole('button', { name: `查看${tasks[0]!.title}的任务足迹，1份` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '关闭抽屉' }).click();
+  await page.getByTestId('discovery-task-card').first().getByRole('button', { name: '参加', exact: true }).click();
+  await page.getByRole('button', { name: '查看任务足迹', exact: true }).click();
   const footprints = page.getByRole('dialog', { name: '任务足迹', exact: true });
   await footprints.getByRole('button', { name: `查看${tasks[0]!.title}的时间线` }).waitFor();
   const pure = await footprints.getByRole('button', { name: /我也想玩/ }).count() === 0;

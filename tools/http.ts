@@ -7,6 +7,7 @@ import type { ApiFailure } from '../shared/contracts';
 
 export function createHttpApp() {
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use((_req, res, next) => { res.locals.requestId = randomUUID(); res.setHeader('X-Content-Type-Options', 'nosniff'); next(); });
   app.use('/api', express.json({ limit: '64kb' }));

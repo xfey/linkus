@@ -4,10 +4,9 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { heroIds, routes } from '../../shared/navigation/routes';
 import { useOverlays } from '../../shared/navigation/OverlayProvider';
-import { useSession } from '../../shared/session/SessionProvider';
 import { Avatar, BottomSheet, LiquidGlass, PillButton, springs } from '../../shared/ui';
 import { formatDate } from '../../shared/utils/format';
-import { timelineGroups, useTicket } from './data';
+import { formatClock, timelineGroups, useTicket } from './data';
 import { LoadingNote, RequestError } from './components';
 import styles from './memories.module.css';
 
@@ -20,7 +19,6 @@ export function TimelinePage() {
 
 function Timeline({ roomId }: { roomId: string }) {
   const query = useTicket(roomId);
-  const { user } = useSession();
   const { openUser, openSquad } = useOverlays();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -44,17 +42,17 @@ function Timeline({ roomId }: { roomId: string }) {
     </header>
     {!ticket ? query.isError ? <RequestError error={query.error} retry={() => { void query.refetch(); }} /> : <LoadingNote /> : <>
       <ol className={styles.timeline} aria-label="同行打卡记录">
-        {groups.map((group, groupIndex) => <li key={`${group.key}-${groupIndex}`} className={styles.timelineGroup}>
-          <h2 className={styles.nodeHeading}><time dateTime={group.items[0]!.createdAt}>{multipleDays ? `${group.date.slice(5)} · ` : ''}{group.time}</time>{group.station && <span> · {group.station}</span>}</h2>
-          <div className={styles.nodeCards}>{group.items.map(item => <article className={styles.checkIn} key={item.id} aria-label={`${item.user.nickname}的打卡`}>
-            <div className={styles.author}><button type="button" className="icon-button" aria-label={`查看${item.user.nickname}的档案`} onClick={() => openUser(item.userId)}><Avatar user={item.user} size={32} /></button><span>{item.user.nickname}{item.userId === user?.id && <span className={styles.self}> · 我</span>}</span></div>
+        {groups.flatMap(group => group.items.map(item => <li key={item.id} className={styles.timelineEntry}>
+          <button type="button" className={styles.timelineAvatar} aria-label={`查看${item.user.nickname}的档案`} onClick={() => openUser(item.userId)}><Avatar user={item.user} size={34} /></button>
+          <article className={styles.checkIn} aria-label={`${item.user.nickname}的打卡`}>
+            <header className={styles.author}><strong>{item.user.nickname}</strong><time dateTime={item.createdAt}>{multipleDays ? `${group.date.slice(5)} · ` : ''}{formatClock(item.createdAt)}</time></header>
             {item.images.length > 0 && <div className={styles.photoGrid} data-count={item.images.length}>{item.images.map((src, index) => <button type="button" key={`${src}-${index}`} onClick={() => setPreview({ images: item.images, index, author: item.user.nickname })} aria-label={`放大${item.user.nickname}的第 ${index + 1} 张照片`}><img src={src} alt={`${item.user.nickname}拍下的${item.step?.name ?? '这一刻'}`} loading="lazy" /></button>)}</div>}
             {item.note && <p className={styles.note}>{item.note}</p>}
-          </article>)}</div>
-        </li>)}
+          </article>
+        </li>))}
       </ol>
       {query.isError && <RequestError error={query.error} retry={() => { void query.refetch(); }} />}
-      {showJoin && <div className={styles.joinPosition}><LiquidGlass className={styles.joinGlass}><PillButton variant="quiet" size="small" onClick={() => openSquad(ticket.task.id)}>我也想玩这个任务 <ChevronRight size={16} /></PillButton></LiquidGlass></div>}
+      {showJoin && <div className={styles.joinPosition}><LiquidGlass className={styles.joinGlass}><PillButton variant="quiet" size="small" onClick={() => openSquad(ticket.task.id)}>我也想玩 <ChevronRight size={16} /></PillButton></LiquidGlass></div>}
     </>}
     <BottomSheet open={preview !== null} onClose={() => setPreview(null)} title={preview ? `${preview.author}的照片` : '照片'} size="tall">
       {preview && <div className={styles.photoPreview}><img src={preview.images[preview.index]} alt={`${preview.author}的第 ${preview.index + 1} 张照片`} />{preview.images.length > 1 && <div className={styles.previewControls}>

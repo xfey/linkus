@@ -7,8 +7,8 @@ import { springs } from './motion';
 import { useSheetDepth } from './SheetDepthProvider';
 import styles from './primitives.module.css';
 
-export interface BottomSheetProps { open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; size?: 'half' | 'tall' }
-export function BottomSheet({ open, onClose, title, description, children, size = 'half' }: BottomSheetProps) {
+export interface BottomSheetProps { open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; fixedTop?: ReactNode; size?: 'half' | 'tall' }
+export function BottomSheet({ open, onClose, title, description, children, fixedTop, size = 'half' }: BottomSheetProps) {
   const reduce = useReducedMotion();
   const controls = useDragControls();
   const id = useId();
@@ -36,6 +36,7 @@ export function BottomSheet({ open, onClose, title, description, children, size 
             <div><Dialog.Title asChild><h2>{title}</h2></Dialog.Title>{description && <Dialog.Description id={`${id}-description`} className="meta">{description}</Dialog.Description>}</div>
             <Dialog.Close className="icon-button" aria-label="关闭抽屉"><X size={19} /></Dialog.Close>
           </div>
+          {fixedTop && <div className={styles.sheetFixedTop}>{fixedTop}</div>}
           <div className={styles.sheetScroll}>{children}</div>
         </motion.section>
       </Dialog.Content>

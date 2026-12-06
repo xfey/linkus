@@ -1,5 +1,5 @@
 .form { display: flex; flex-direction: column; gap: 20px; }
-.shapes { position: sticky; top: 0; z-index: 2; outline: 10px solid var(--color-canvas); display: grid; grid-template-columns: repeat(3, 1fr); padding: 4px; border-radius: var(--radius-pill); background: #eaece7; }
+.shapes { display: grid; grid-template-columns: repeat(3, 1fr); padding: 4px; border-radius: var(--radius-pill); background: #eaece7; }
 .shapes button { min-height: 40px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-secondary); font-size: 13px; transition: background .2s, color .2s; }
 .shapes button[aria-pressed='true'] { background: var(--color-surface); color: var(--color-ink); box-shadow: 0 2px 8px rgb(20 20 22 / 5%); }
 .basics { display: grid; gap: 10px; }

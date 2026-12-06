@@ -19,7 +19,7 @@ PORT=3101 LINKUS_DATA_DIR=server/.test-manual npm run dev
 
 - 匿名 `GET /session` 返回 `{ user: null }`。创建身份设随机 HttpOnly、SameSite=Lax、Path=/ cookie，SQLite 只存 cookie 的 SHA-256。会话 30 天有效，切换身份时轮换 cookie；体验身份列表仅包含 5 位预置用户。
 - 写入检查 Origin，兼容同源 Referer / `Sec-Fetch-Site: same-origin`；跨站或缺少来源证明返回 403。命令行调用需要加 `Origin: <服务原点>`。所有写操作除创建轻身份外均需要会话。
-- 直接 HTTPS 使用 Secure cookie。若在反向代理后终止 HTTPS，设置服务端 `LINKUS_PUBLIC_ORIGIN=https://实际域名`，用于外部原点校验及 Secure cookie；不信任客户端任意转发头。
+- HTTP 宿主设置 `trust proxy = 1`，单层 HTTPS 反代需保留 Host 并正确设置 X-Forwarded-Proto，Cookie 自动为 Secure；也可用 `LINKUS_PUBLIC_ORIGIN=https://实际域名` 固定公开原点。
 - 发布任务、开房、消息、打卡、完成、上传持久化 `Idempotency-Key`，同用户/方法/路径/键返回完整原始响应（含 requestId），修改 payload 返回 409。业务变更与幂等结果在同一 SQLite immediate 事务内提交。其他成员流转自身幂等。
 - 图片按字节识别，JPEG/PNG/WebP 静态图、10MiB / 4000 万像素以内；自动朝向、长边最多 1920、移除元数据、转 WebP 后临时文件原子 rename。损坏/不支持的图返回 415，文件超限返回 413。客户端只能引用本人的已上传图片；预置用户可以复用其已有种子打卡里的图片。头像必须来自 catalog。
 - 分页使用持久密钥签名游标，绑定排序键、ID、筛选和身份；聊天用时间 + 单调唯一 ID，在同一毫秒和服务器时钟回拨时也能继续增量读取。
@@ -35,8 +35,8 @@ PORT=3101 LINKUS_DATA_DIR=server/.test-manual npm run dev
 - 5 位体验用户：阿满、小陈、林夕、小舟、陆陆，加入天数/兴趣各异。
 - 9 个策展任务：武康秘密机位、思南细节、武康落叶、苏州河明信片、安福宝藏小店、西岸轻户外、跨年共时、上海心愿、每周一本书；地点为 WGS84，三种任务形态各 3 个。
 - 5 个开放房：武康秘密机位有两间；苏州河和上海心愿房已有暖场聊天、图文打卡卡片，跨年房预约下一个上海时间 12 月 31 日 23:00。
-- 8 张历史票根：全部有多人内容，路线票根包含多节点时间线；仅聚合有完成凭证的成员，退房不抹除完成记录。
-- 23 张本地 WebP：第一组 6 张暖调水粉插画封面均为 1200×900、质量 86；三个旧封面别名同步更新，思南、跨年、上海心愿暂复用已有图，落叶、其他历史图与头像等后续组图到位后覆盖。所有 `/seed` 引用真实存在，无外链图片。
+- 2 张历史票根：苏州河三站各一图、思南三位队友各一图；仅聚合有完成凭证的成员，退房不抹除完成记录。
+- 23 张本地 WebP：两组 10 张水粉插画统一 960×720、quality 82 / effort 6；三个旧封面别名同步更新，其余历史图与头像等待后续替换。所有 `/seed` 引用真实存在，无外链图片。
 
 `seed/catalog.ts` 管九个任务，`seed/data.ts` 管版本化社区数据。旧库通过一次性 `seed:curated-nine:v2` 升级任务 ID 与西岸长椅站点索引，保留用户任务、房间、成员、打卡、上传及日期；不会重新填充或刷新既有开放房。迁移与坐标来源详见 `docs/04-tech-architecture.md`。
 
@@ -58,3 +58,5 @@ node tools/check-boundaries.mjs --track A --base 37793a3
 npx vitest run server/server.test.ts
 flock /tmp/linkus-browser.lock bash -lc 'cd /home/ubuntu/projects/linkus-worktrees/track-a && npm run build'
 ```
+
+阶段 4：`seed:concise-copy:v3` 更新策展短文案；`seed:two-histories:v4` 收敛具名历史种子房，保留用户数据。生产 HTTP 入口设置 trust proxy=1，单层 HTTPS 反代需保留 Host 与 X-Forwarded-Proto。

@@ -15,7 +15,7 @@
 
 ---
 
-## 1. 已完成复用（✅ 第一组 6 张，已在 `docs/assets/generateded-tasks/`，无需重画）
+## 1. 已完成接入（✅ 两组共 10 张）
 
 | 源文件 | 目标资源名（`server/assets/`） | 对应用途 | 状态 |
 | --- | --- | --- | --- |
@@ -25,10 +25,14 @@
 | `imgset-4.png` | `anfu_shops.webp` | 任务 5 ·《安福路—乌中路 · 轮流安利一家宝藏小店》封面 | ✅ 已完成 |
 | `imgset-6.png` | `reading_desk.webp` | 任务 9 ·《给陌生人挑一本这周想翻的书》封面 & 打卡 | ✅ 已完成 |
 | `imgset-5.png` | `night_city.webp` | 用户「发个新玩法」创建不限地点任务时的默认兜底封面 | ✅ 保留复用 |
+| `imgset2-2.png` | `sinan_clue.webp` | 任务 2 · 思南线索封面 | ✅ 已完成 |
+| `imgset2-1.png` | `five_leaves.webp` | 任务 3 · 五色落叶封面 | ✅ 已完成 |
+| `imgset2-3.png` | `new_year_eve.webp` | 任务 7 · 跨年封面 | ✅ 已完成 |
+| `imgset2-4.png` | `city_wish.webp` | 任务 8 · 上海心愿封面 | ✅ 已完成 |
 
 ---
 
-## 2. 待生成 · 新任务补充封面（4 张 · 4:3 横图 · 建议 `1200×900` 或 `1600×1200`）
+## 2. ✅ 已完成 · 第二组封面（4 张，以下保留画面与生成提示记录）
 
 > **构图铁律**：首页任务卡底部约 1/4 会叠放白色大标题与短钩子，请将**核心主体放在画面中上部，底部 1/4 留出柔和简洁的地面/水面/夜空过渡区**。
 
@@ -84,7 +88,19 @@
 
 ---
 
-## 4. 待生成 · 角色与可选头像（5 张 · 1:1 正方形 · 建议 `512×512`）
+## 4. ✅ 已完成 · 角色与可选头像（5 张 · 320×320 WebP）
+
+来源：`docs/assets/generateded-tasks/img-avatar.png`（1536×1024）。`node server/seed/prepare-avatars.mjs` 按下表提取 462×453 区域，居中裁方并缩放为 320×320，WebP quality 84 / effort 6；原始 PNG 不入 Git。
+
+| 资源 | left / top | 状态 | KiB |
+| --- | --- | --- | ---: |
+| `avatar_aman.webp` | 42 / 43 | ✅ 已完成 | 10.6 |
+| `avatar_chen.webp` | 537 / 43 | ✅ 已完成 | 12.9 |
+| `avatar_lin.webp` | 1032 / 43 | ✅ 已完成 | 17.2 |
+| `avatar_zhou.webp` | 288 / 529 | ✅ 已完成 | 15.3 |
+| `avatar_lu.webp` | 787 / 529 | ✅ 已完成 | 15.4 |
+
+以下保留原角色画面提示：
 
 > **构图铁律**：沿用同一温暖水粉厚涂插画质感，肩上半身都市年轻人人像，**头部居中且四周留足约 20% 边距**（圆形头像裁切），搭配低饱和柔和纯色背景。
 
@@ -100,16 +116,35 @@
 
 ## 5. 剩余生成总览
 
-* ✅ **已完成（6 张）**：`imgset-1~6.png`（5 张直接作任务封面 + 1 张作用户新建不限地点任务的默认备用封面）
-* ⏳ **待生成（共 15 张）**：
-  * **4 张新任务封面（4:3）**：`sinan_clue`、`five_leaves`、`new_year_eve`、`city_wish`
+* ✅ **已完成（15 张资源）**：`imgset-1~6.png`、`imgset2-1~4.png`（9 张精选封面 + 1 张不限地点发布默认封面），以及 `img-avatar.png` 提取的 5 张头像
+* ⏳ **待生成（共 6 张）**：
   * **6 张打卡/足迹瞬间图（4:3）**：`wukang_angle`、`clue_detail`、`suzhou_postcard_1`、`suzhou_postcard_2`、`shop_corner`、`park_trail`
-  * **5 张角色头像（1:1）**：`avatar_aman`、`avatar_chen`、`avatar_lin`、`avatar_zhou`、`avatar_lu`
 
-### 第一组接入记录（2026-12-06）
+### 阶段 3 接入记录（历史，已由阶段 4 下述资源覆盖）
 
 - 转换脚本：`node server/seed/prepare-illustrations.mjs`；逐张用 Sharp 处理，保留 4:3 构图，输出 1200×900 WebP（quality 86）。6 张主封面合计约 1.1 MiB。
 - 新任务统一引用上述资源名；旧 `wukang_road.webp`、`waibaidu_sunset.webp`、`westbund_bench.webp` 同步对应插画，保证已发布玩法的旧封面链接继续可用。
 - 已接入最新 9 个任务（单地标 / 路线 / 不限地点各 3 个），午夜城市角落退出精选；`night_city.webp` 保留为用户发布不限地点任务的默认封面。
 - `sinan_clue.webp` 暂复用现有 `autumn_wall.webp`，`five_leaves.webp` 保留现图；`new_year_eve.webp` 暂复用夜街插画、`city_wish.webp` 暂复用小店插画。剩余历史打卡素材继续占位，后续可直接覆盖同名文件；重跑转换脚本会保留已存在的占位路径，避免覆盖后续新图。
 - `docs/assets/` 已加入 `.gitignore`，原始 PNG 仅留本地；仓库只提交压缩图、转换脚本与文档。此记录表示 Demo 素材接入与 Git 推送，不涉及服务部署。
+
+### 阶段 4 全量接入
+
+10 张统一输出 960×720（4:3）、WebP quality 82 / effort 6，Mitchell 缩放抑制细碎纹理的编码体积，保留手机端可见细节。发现页以 16:10 居中裁切展示。原始 PNG 不入 Git；三个旧封面别名同步更新。下表为实际文件体积，复杂街景略高于约 100 KiB 的目标，保持指定编码质量。
+
+| 文件 | KiB |
+| --- | ---: |
+| `wukang_perspectives.webp` | 119.2 |
+| `sinan_clue.webp` | 110.2 |
+| `five_leaves.webp` | 59.9 |
+| `suzhou_postcard.webp` | 79.6 |
+| `anfu_shops.webp` | 115.0 |
+| `westbund_outdoor.webp` | 59.3 |
+| `new_year_eve.webp` | 49.5 |
+| `city_wish.webp` | 92.6 |
+| `reading_desk.webp` | 36.7 |
+| `night_city.webp` | 61.6 |
+
+10 张合计 **783.6 KiB**。
+
+历史完成任务仅保留 **2 个**：`suzhou-postcard` 三站各一张图（`suzhou_postcard` / `westbund_outdoor` / `night_city`），`sinan-clue` 三位队友各一张细节图（`sinan_clue` / `wukang_perspectives` / `city_wish`）。这些历史图暂复用现有 WebP，待专用实拍或插画到位后替换；其他任务不再预置历史票根。

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -12,7 +12,7 @@ import { heroIds, routes } from '../../shared/navigation/routes';
 import { useOverlays } from '../../shared/navigation/OverlayProvider';
 import { useSession } from '../../shared/session/SessionProvider';
 import { Avatar, AvatarStack, BottomSheet, LiquidGlass, PillButton, springs } from '../../shared/ui';
-import { mergeFeed, useRoom, useRoomAction, useRoomFeed } from './room-data';
+import { feedGrouping, mergeFeed, useRoom, useRoomAction, useRoomFeed } from './room-data';
 import { clockTime, InlineError, RoomError, RoomLoading, startLabel } from './room-ui';
 import styles from './rooms.module.css';
 
@@ -29,31 +29,31 @@ function TaskFloat({ detail }: { detail: RoomDetailDTO }) {
       <Link className={styles.taskLink} data-anywhere={task.type === 'anywhere'} to={completed ? routes.ticket(room.id, 'chat') : routes.checkIn(room.id)}>
         <div className={styles.taskWords}>
           {task.type === 'anywhere' ? <><p className={styles.taskMeta}><Globe2 size={13} />不限地点 · {startLabel(room.startTime)} · {members.length} 人同房</p><p className={styles.taskTitle}>{task.hook}</p></> :
-            <><p className={styles.taskTitle}><span className={styles.pineDot} />{task.type === 'route' ? `站 ${index + 1} · ` : ''}{step?.name ?? task.title}</p>
+            <><p className={styles.taskTitle}><span className={styles.pineDot} />{step?.name ?? task.title}</p>
               <div className={styles.taskProgress}>{task.type === 'route' && <div className={styles.progressDots} aria-label={`已打卡 ${checked.size} / ${task.steps.length} 站`}>{task.steps.map((s, i) => <span key={s.id} data-done={checked.has(i)} data-current={i === index}>{checked.has(i) ? <Check size={10} /> : i + 1}</span>)}</div>}<span>{startLabel(room.startTime)}</span></div></>}
         </div>
-        <span className={styles.taskCta}><AnimatePresence mode="wait" initial={false}><motion.span key={String(completed)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : .15 }}>{completed ? '看票根' : '去打卡'}</motion.span></AnimatePresence><ChevronRight size={14} /></span>
+        <span className={styles.taskCta}><AnimatePresence mode="wait" initial={false}><motion.span key={String(completed)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : .15 }}>{completed ? '看票根' : '打卡'}</motion.span></AnimatePresence><ChevronRight size={14} /></span>
       </Link>
     </LiquidGlass>
   </motion.div>;
 }
 
-function FeedItem({ item, detail, mine }: { item: RoomFeedItemDTO; detail: RoomDetailDTO; mine: boolean }) {
+function FeedItem({ item, detail, mine, grouped }: { item: RoomFeedItemDTO; detail: RoomDetailDTO; mine: boolean; grouped: boolean }) {
   const { openUser } = useOverlays();
   const author = item.user;
-  if (item.kind === 'system') return <div className={styles.systemLine}><span>{item.content} · {clockTime(item.createdAt)}</span></div>;
+  if (item.kind === 'system') return <div className={styles.systemLine}><span>{item.content}</span></div>;
   if (item.kind === 'complete_notice') return <Link className={styles.completeNotice} to={routes.ticket(item.ticketRoomId, 'chat')}><Ticket size={18} /><span>{author?.nickname ?? '队友'}留下了一张票根</span><ChevronRight size={15} /></Link>;
   if (item.kind === 'checkin_card') {
     const step = item.stepIndex === null ? null : detail.task.steps[item.stepIndex];
     return <article className={styles.checkInBroadcast}>
-      <header className={styles.broadcastHeader}>{author && <button className={styles.feedAvatar} type="button" aria-label={`查看${author.nickname}的档案`} onClick={() => openUser(author.id)}><Avatar user={author} size={26} /></button>}<div><strong>{author?.nickname ?? '队友'} · 打卡</strong><p>{step?.name ?? detail.task.title}</p></div><time dateTime={item.createdAt}>{clockTime(item.createdAt)}</time></header>
+      <header className={styles.broadcastHeader}>{author && <button className={styles.feedAvatar} type="button" aria-label={`查看${author.nickname}的档案`} onClick={() => openUser(author.id)}><Avatar user={author} size={26} /></button>}<div><strong>{author?.nickname ?? '队友'}</strong><p>{step?.name ?? detail.task.title}</p></div></header>
       {item.images.length > 0 && <div className={styles.broadcastPhotos} data-count={item.images.length}>{item.images.map((url, i) => <img key={`${url}-${i}`} src={url} alt={`${step?.name ?? '此刻'}的打卡照片 ${i + 1}`} loading="lazy" />)}</div>}
       {item.content && <p className={styles.broadcastNote}>{item.content}</p>}
     </article>;
   }
-  return <div className={styles.textRow} data-mine={mine}>
-    {!mine && author && <button className={styles.feedAvatar} type="button" onClick={() => openUser(author.id)} aria-label={`查看${author.nickname}的档案`}><Avatar user={author} size={30} /></button>}
-    <div className={styles.messageBody}>{!mine && <span className={styles.messageAuthor}>{author?.nickname ?? '队友'}</span>}<p className={styles.bubble}>{item.content}</p><time dateTime={item.createdAt} className={styles.messageTime}>{clockTime(item.createdAt)}</time></div>
+  return <div className={styles.textRow} data-mine={mine} data-grouped={grouped}>
+    {!mine && !grouped && author && <button className={styles.feedAvatar} type="button" onClick={() => openUser(author.id)} aria-label={`查看${author.nickname}的档案`}><Avatar user={author} size={30} /></button>}
+    <div className={styles.messageBody}>{!mine && !grouped && <span className={styles.messageAuthor}>{author?.nickname ?? '队友'}</span>}<p className={styles.bubble} title={clockTime(item.createdAt)}>{item.content}</p></div>
   </div>;
 }
 
@@ -146,7 +146,10 @@ function ChatRoom({ roomId }: { roomId: string }) {
       {feed.isPending && <p className={styles.feedStatus}>正在接上聊天…</p>}
       {feed.isError && <button type="button" className={styles.feedRetry} onClick={() => { void feed.refetch(); }}>消息暂时没连上，点这里再试一次</button>}
       {feed.data?.items.length === 0 && <p className={styles.feedStatus}>碰头前，先和小队打个招呼吧</p>}
-      {feed.data?.items.map(item => <FeedItem key={item.id} item={item} detail={room} mine={item.userId === user?.id} />)}
+      {feed.data?.items.map((item, index, items) => {
+        const { showTime, grouped } = feedGrouping(item, items[index - 1]);
+        return <Fragment key={item.id}>{showTime && <time className={styles.messageTime} dateTime={item.createdAt}>{clockTime(item.createdAt)}</time>}<FeedItem item={item} detail={room} mine={item.userId === user?.id} grouped={grouped} /></Fragment>;
+      })}
       <div ref={feedEnd} />
     </div>
     <div className={styles.composerPosition}>
@@ -155,7 +158,7 @@ function ChatRoom({ roomId }: { roomId: string }) {
       {!room.permissions.canChat && <p className={styles.archived} role="status">{closed ? '房间已归档，留下的记录还在' : '你已离开小队，留下的记录还在'}</p>}
       <LiquidGlass className={styles.composer}><form onSubmit={send}>
         <Link to={routes.checkIn(roomId)} className={styles.cameraButton} aria-label="拍照或去打卡"><Camera size={20} /></Link>
-        <input aria-label="发一句话" placeholder="聊两句，对齐进度…" value={content} onChange={event => setContent(event.target.value)} maxLength={LIMITS.messageLength} disabled={!room.permissions.canChat || Boolean(action.busy)} />
+        <input aria-label="发一句话" placeholder="说点什么…" value={content} onChange={event => setContent(event.target.value)} maxLength={LIMITS.messageLength} disabled={!room.permissions.canChat || Boolean(action.busy)} />
         <button className={styles.sendButton} type="submit" aria-label="发送消息" disabled={!room.permissions.canChat || !content.trim() || Boolean(action.busy)}><ArrowUp size={22} /></button>
       </form></LiquidGlass>
     </div>

@@ -38,6 +38,7 @@ function CheckInForm({ detail }: { detail: RoomDetailDTO }) {
   const draft = drafts[selected] ?? emptyDraft;
   const step = task.steps[selected];
   const isRoute = task.type === 'route';
+  const finalStep = !isRoute || selected === task.steps.length - 1;
   const hasContent = Boolean(draft.note.trim() || draft.photos.length);
   const hasPending = draft.photos.some(photo => photo.uploading || !photo.url);
   const readOnly = !permissions.canCheckIn || Boolean(myMembership?.completedAt) || room.status === 'closed';
@@ -121,30 +122,26 @@ function CheckInForm({ detail }: { detail: RoomDetailDTO }) {
     }
   };
   return <section className={styles.checkInPage} aria-label="任务打卡">
-    <header className={styles.checkInHeader}><Link to={routes.room(room.id)} className={styles.backLink}><ChevronLeft size={20} />聊天室</Link><h1>任务打卡</h1>{isRoute ? <span className={styles.stationCount}>站 {selected + 1}/{task.steps.length}</span> : <span />}</header>
+    <header className={styles.checkInHeader}><Link to={routes.room(room.id)} className={styles.backLink}><ChevronLeft size={20} />聊天室</Link><h1>任务打卡</h1>{isRoute ? <span className={styles.stationCount}>{selected + 1}/{task.steps.length}</span> : <span />}</header>
     <motion.div data-room-hero className={styles.checkInVisual} layoutId={heroIds.task(room.id)} transition={reduce ? { duration: 0 } : springs.page}>
       {task.type === 'anywhere' ? <p className={styles.anywhereMeta}><Globe2 size={14} />不限地点 · {startLabel(room.startTime)} · {detail.members.length} 人同房</p> : <ShanghaiMap steps={task.steps} selected={selected} completed={completed} onSelect={select} landmark={task.type === 'landmark'} />}
     </motion.div>
     {isRoute && <div className={styles.stationTabs} role="group" aria-label="选择打卡站点">{task.steps.map((s, i) => <button key={s.id} type="button" aria-pressed={selected === i} disabled={Boolean(action.busy)} onClick={() => select(i)} data-done={completed.has(i)}>{completed.has(i) ? <Check size={14} /> : <span>{String(i + 1).padStart(2, '0')}</span>}{s.name}</button>)}</div>}
     {readOnly ? <EmptyState title={myMembership?.completedAt ? '这一程，已经收进你的票根' : room.status === 'closed' ? '房间已归档，留下的记录还在' : '你已离开这个小队'} action={myMembership?.completedAt ? <PillButton onClick={() => navigate(routes.ticket(room.id, 'chat'))}>看票根</PillButton> : <Link className={styles.backLink} to={routes.room(room.id)}>回聊天室</Link>} /> : <>
       <article className={styles.checkInCard}>
-        <p className="meta">{step ? `${isRoute ? `站 ${selected + 1} · ` : ''}${step.name}` : task.title}</p>
-        <h2>{step?.prompt ?? task.hook}</h2>
-        <p className={styles.icebreaker}><span>顺口聊聊</span>{step?.icebreakerPrompt || task.icebreakerPrompt}</p>
+        <p className={styles.creationPrompt}>{step?.prompt ?? task.hook}</p>
         <div className={styles.photoGrid}>
           {draft.photos.map((photo, i) => <div className={styles.photoPreview} key={photo.id}><img src={photo.preview} alt={`待提交照片 ${i + 1}`} /><button type="button" className={styles.removePhoto} disabled={Boolean(action.busy)} aria-label={`移除照片 ${i + 1}`} onClick={() => removePhoto(photo)}><X size={16} /></button>{photo.uploading && <span className={styles.uploadState}>上传中…</span>}{photo.error && <button type="button" className={styles.uploadRetry} onClick={() => void upload(photo, selected)} title={photo.error}>重试上传</button>}</div>)}
           {draft.photos.length < LIMITS.imagesPerCheckIn && <button type="button" className={styles.addPhoto} disabled={Boolean(action.busy)} onClick={() => input.current?.click()}><Camera size={25} /><span>{draft.photos.length ? '再添一张' : '拍一张'}</span></button>}
         </div>
         <input ref={input} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="选择打卡照片" tabIndex={-1} onChange={event => { choosePhotos(event.target.files); event.target.value = ''; }} />
         {draft.photos.some(photo => photo.error) && <p className={styles.inlineError} role="alert">{draft.photos.find(photo => photo.error)?.error}</p>}
-        <label className={styles.noteLabel} htmlFor="checkin-note">顺手记一句{draft.note.length > 200 && <span>{draft.note.length}/{LIMITS.noteLength}</span>}</label>
-        <textarea id="checkin-note" className={styles.noteInput} value={draft.note} maxLength={LIMITS.noteLength} placeholder="此刻有什么想留下的？" disabled={Boolean(action.busy)} onChange={event => { changeDraft(selected, old => ({ ...old, note: event.target.value })); setSynced(false); }} rows={3} />
+        <textarea id="checkin-note" className={styles.noteInput} aria-label="留下此刻" value={draft.note} maxLength={LIMITS.noteLength} placeholder={step?.icebreakerPrompt || task.icebreakerPrompt || '此刻有什么想留下的？'} disabled={Boolean(action.busy)} onChange={event => { changeDraft(selected, old => ({ ...old, note: event.target.value })); setSynced(false); }} rows={3} />
+        {draft.note.length > 200 && <p className={styles.noteCount}>{draft.note.length}/{LIMITS.noteLength}</p>}
         <InlineError>{validation ?? action.error}</InlineError>
         {synced && <p className={styles.synced} role="status"><Check size={15} />已同步到聊天室<Link to={routes.room(room.id)}>去看看 ›</Link></p>}
-        <PillButton className={styles.submitButton} disabled={hasPending || (isRoute ? !permissions.canCheckIn : !permissions.canComplete)} busy={Boolean(action.busy)} onClick={() => submit(!isRoute)}>{isRoute ? '打卡并同步到聊天室' : '提交并生成我的票根'}</PillButton>
-        {!isRoute && <PillButton className={styles.submitButton} variant="quiet" disabled={Boolean(action.busy) || hasPending} onClick={() => submit(false)}>先打卡并同步到聊天室</PillButton>}
+        <PillButton className={styles.submitButton} disabled={hasPending || (finalStep ? !permissions.canComplete : !permissions.canCheckIn)} busy={Boolean(action.busy)} onClick={() => submit(finalStep)}>{finalStep ? '完成并生成票根' : '发到聊天室'}</PillButton>
       </article>
-      {isRoute && <div className={styles.finishArea}><PillButton variant="quiet" busy={action.busy === 'complete'} disabled={Boolean(action.busy) || hasPending || !permissions.canComplete} onClick={() => submit(true)}>提交并生成我的票根</PillButton></div>}
     </>}
   </section>;
 }

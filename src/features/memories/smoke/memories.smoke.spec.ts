@@ -1,14 +1,13 @@
 import { test, expect } from '@playwright/test';
 import sharp from 'sharp';
 import type { ApiContract, ApiSuccess, OperationName, User, UserProfileDTO } from '../../../../shared/contracts';
-import { switchIdentitySchema, updateProfileSchema } from '../../../../shared/contracts';
+import { updateProfileSchema } from '../../../../shared/contracts';
 import { catalog, friend, me, newcomer, readyTicket, ticket, ticketsFor } from './fixtures';
 
 // One browser, one journey, five core assertions. Only the real REST boundary is mocked.
 test('Track D · settlement → timeline → profiles → settings', async ({ page }, testInfo) => {
   let currentUser: User = { ...me };
   let savedProfile: unknown = null;
-  let identityWrites = 0;
   const unexpected: string[] = [];
   const pageErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -36,13 +35,6 @@ test('Track D · settlement → timeline → profiles → settings', async ({ pa
     if (path === '/api/session') return reply('session', { user: currentUser });
     if (path === '/api/catalog') return reply('catalog', catalog);
     if (path === '/api/me/rooms') return reply('myRooms', { items: [] });
-    if (path === '/api/demo-identities') return reply('identities', { items: [currentUser.id === me.id ? currentUser : me, friend, newcomer] });
-    if (path === '/api/session/identity') {
-      const input = switchIdentitySchema.parse(request.postDataJSON());
-      currentUser = [me, friend, newcomer].find(user => user.id === input.userId)!;
-      identityWrites++;
-      return reply('switchIdentity', { user: currentUser });
-    }
     if (path === '/api/me' && request.method() === 'PATCH') {
       const input = updateProfileSchema.parse(request.postDataJSON());
       savedProfile = input;
@@ -81,22 +73,22 @@ test('Track D · settlement → timeline → profiles → settings', async ({ pa
     await page.getByRole('button', { name: '看时间线详情' }).click();
     await page.getByRole('list', { name: '同行打卡记录' }).waitFor();
     const captions = await page.getByRole('list', { name: '同行打卡记录' }).locator('article p').allTextContents();
-    const headings = await page.getByRole('list', { name: '同行打卡记录' }).getByRole('heading').allTextContents();
+    const headings = await page.getByRole('list', { name: '同行打卡记录' }).locator('header').allTextContents();
     await page.getByRole('button', { name: '放大小陈的第 1 张照片' }).first().click();
     await page.getByRole('dialog').waitFor();
     const preview = await page.getByRole('dialog').getByRole('img', { name: '小陈的第 1 张照片' }).isVisible();
     await page.getByRole('button', { name: '关闭抽屉' }).click();
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     await page.screenshot({ path: testInfo.outputPath('timeline.png') });
-    expect({ captions, headings, preview, self: await page.getByText('阿满 · 我').isVisible(), join: await page.getByRole('button', { name: /我也想玩/ }).count() }).toEqual({
+    expect({ captions, headings, preview, self: await page.getByRole('article', { name: '阿满的打卡' }).count(), join: await page.getByRole('button', { name: /我也想玩/ }).count() }).toEqual({
       captions: ['今天的晚霞像橘子汽水', '吹到江风的一瞬间松弛下来了', '老房子在水里像一幅油画'],
-      headings: ['17:42 · 站 1 外白渡桥北口', '18:18 · 站 2 邮政博物馆对面河岸'], preview: true, self: true, join: 0,
+      headings: ['小陈17:42', '阿满17:42', '小陈18:18'], preview: true, self: 1, join: 0,
     });
   });
 
   await test.step('3 · footprints opens squad; mine has no conversion control', async () => {
     await page.goto('/tickets/river-room?from=footprints');
-    await page.getByRole('button', { name: /我也想玩这个任务/ }).click();
+    await page.getByRole('button', { name: /我也想玩/ }).click();
     await page.getByRole('dialog').waitFor();
     const squad = await page.getByRole('dialog').isVisible();
     await page.getByRole('button', { name: '关闭抽屉' }).click();
@@ -123,7 +115,7 @@ test('Track D · settlement → timeline → profiles → settings', async ({ pa
     expect({ total, joined, tags, source: new URL(page.url()).searchParams.get('from'), dialogs: await page.getByRole('dialog').count() }).toEqual({ total: true, joined: true, tags: true, source: 'profile', dialogs: 0 });
   });
 
-  await test.step('5 · edit profile, switch identity, refresh scoped wall to exact empty state', async () => {
+  await test.step('5 · edit profile without identity-switch controls', async () => {
     await page.goto('/me/settings');
     await page.getByLabel('昵称', { exact: true }).fill('阿满慢慢走');
     await page.getByRole('button', { name: '头像二', exact: true }).click();
@@ -132,16 +124,10 @@ test('Track D · settlement → timeline → profiles → settings', async ({ pa
     await page.getByRole('button', { name: '保存资料' }).click();
     await page.getByRole('heading', { name: '阿满慢慢走' }).waitFor();
     await page.getByRole('link', { name: '设置', exact: true }).click();
-    await page.getByRole('button', { name: '切换为小禾', exact: true }).waitFor();
-    await page.getByRole('main').evaluate(main => main.scrollTo(0, 0));
+    await page.getByRole('heading', { name: '设置' }).waitFor();
     await page.screenshot({ path: testInfo.outputPath('settings.png') });
-    await page.getByRole('button', { name: '切换为小禾', exact: true }).click();
-    await page.getByRole('heading', { name: '小禾', exact: true }).waitFor();
-    await page.getByText('还没有收集到票根', { exact: true }).waitFor();
-    expect({
-      savedProfile, identityWrites, identity: currentUser.id,
-      empty: await page.getByText('完成第一个任务就会出现在这里', { exact: true }).isVisible(),
-      oldTickets: await page.getByRole('button', { name: /的时间线/ }).count(), unexpected, pageErrors,
-    }).toEqual({ savedProfile: { nickname: '阿满慢慢走', avatar: catalog.avatars[1]!.url, interestTags: ['photo', 'books'] }, identityWrites: 1, identity: newcomer.id, empty: true, oldTickets: 0, unexpected: [], pageErrors: [] });
+    expect({ savedProfile, clean: !/Demo|调试|体验身份|切换为/.test(await page.locator('main').innerText()), unexpected, pageErrors }).toEqual({
+      savedProfile: { nickname: '阿满慢慢走', avatar: catalog.avatars[1]!.url, interestTags: ['photo', 'books'] }, clean: true, unexpected: [], pageErrors: [],
+    });
   });
 });

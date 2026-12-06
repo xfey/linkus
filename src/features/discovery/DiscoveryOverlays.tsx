@@ -17,6 +17,7 @@ import { formatStartTime, shanghaiInputToISO } from '../../shared/utils/format';
 import { InlineError, LoadingCards, TaskMeta } from './components';
 import { nextShanghaiStart, useRefreshSessionOnError } from './discovery-data';
 import { CreateTaskSheet } from './CreateTaskSheet';
+import { ShanghaiMapView } from '../../shared/ui/ShanghaiMapView';
 import styles from './sheets.module.css';
 
 type DiscoveryIntent = Exclude<OverlayIntent, { kind: 'user' }>;
@@ -79,7 +80,7 @@ function SquadSheet({ taskId, open }: { taskId: string; open: boolean }) {
   const task = useTask(taskId, open);
   const cache = useQueryClient();
   const navigate = useNavigate();
-  const { close, closeAll, openUser } = useOverlays();
+  const { close, closeAll, openUser, openFootprints } = useOverlays();
   const reduce = useReducedMotion();
   const [startTime, setStartTime] = useState(nextShanghaiStart);
   const [capacity, setCapacity] = useState<number | null>(null);
@@ -169,11 +170,8 @@ function SquadSheet({ taskId, open }: { taskId: string; open: boolean }) {
     {task.isError && <InlineError error={task.error} retry={() => { void task.refetch(); }} busy={task.isFetching} />}
     {task.data && <>
       <div className={styles.taskPreview}>
-        <TaskMeta task={task.data} />
-        <p>{task.data.hook}</p>
-        {task.data.type === 'route' && <ol className={styles.routePreview} aria-label="路线站点">{task.data.steps.map((step, index) => <li key={step.id}>
-          {index > 0 && <span className={styles.routeArrow} aria-hidden="true">→</span>}<span title={step.name}>{['①', '②', '③', '④', '⑤', '⑥'][index] ?? `${index + 1}.`} {step.name}</span>
-        </li>)}</ol>}
+        <div className={styles.previewMeta}><TaskMeta task={task.data} /><button type="button" onClick={() => openFootprints(taskId)} aria-label="查看任务足迹">足迹 ›</button></div>
+        {task.data.type !== 'anywhere' && <ShanghaiMapView mode="preview" steps={task.data.steps} />}
       </div>
       <section className={styles.roomSection} aria-labelledby={`rooms-${taskId}`}>
         <h3 id={`rooms-${taskId}`} className={styles.sectionLabel}>正在组队</h3>
@@ -218,7 +216,7 @@ function SquadSheet({ taskId, open }: { taskId: string; open: boolean }) {
           </div>
           {timeError && <p className={styles.fieldError} id={`time-error-${taskId}`} role="alert">{timeError}</p>}
           <label className={styles.noteField}><span className="sr-only">碰头小提示（选填）</span>
-            <input name="meetupNote" value={meetupNote} disabled={busy} maxLength={120} placeholder="碰头小提示，比如穿搭特征（选填）" onChange={event => setMeetupNote(event.target.value)} />
+            <input name="meetupNote" value={meetupNote} disabled={busy} maxLength={120} placeholder="碰头小提示（选填）" onChange={event => setMeetupNote(event.target.value)} />
           </label>
           {failure?.target === 'create' && <InlineError error={failure.error} />}
         </form>

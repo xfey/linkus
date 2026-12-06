@@ -80,3 +80,5 @@
 .profileHeader { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
 .joined { display: inline-block; padding: 4px 8px; border-radius: var(--radius-pill); background: #eaeae5; color: var(--color-secondary); font-size: 12px; }
 .profileTags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+.sheetFixedTop { flex: none; padding: 0 20px 14px; background: var(--color-canvas); position: relative; z-index: 1; }

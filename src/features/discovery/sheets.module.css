@@ -1,9 +1,5 @@
 .taskPreview { margin: -4px 0 24px; }
 .taskPreview > p { color: var(--color-secondary); margin-top: 8px; font-size: 12px; }
-.routePreview { display: flex; list-style: none; padding: 0 24px 4px 0; mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); margin: 12px 0 0; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-.routePreview li { display: flex; align-items: center; gap: 4px; flex: none; font-size: 12px; }
-.routePreview li > span:last-child { padding: 4px 8px; background: var(--color-group); border-radius: var(--radius-pill); }
-.routeArrow { color: var(--color-muted); }
 .roomSection + .roomSection { margin-top: 20px; }
 .sectionLabel { font-size: 12px; font-weight: 500; color: var(--color-secondary); margin-bottom: 8px; }
 .roomList { display: grid; gap: 12px; }
@@ -36,3 +32,6 @@
 .ticketList { display: grid; gap: 16px; }
 .more { display: flex; justify-content: center; margin-top: 12px; }
 @media (max-width: 359px) { .capacityField select { width: 82px; } .timeDisplay svg { display: none; } }
+.taskPreview > [data-testid="squad-map"] { margin-top: 12px; }
+.previewMeta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.previewMeta > button { border: 0; background: none; color: var(--color-secondary); font-size: 12px; min-height: 44px; padding: 0 4px 0 12px; }
