@@ -14,6 +14,7 @@ import styles from './rooms.module.css';
 function summary(item: RoomFeedItemDTO | null) {
   if (!item) return '和小队打个招呼吧';
   const who = item.user?.nickname;
+  if (item.kind === 'assistant') return `碰头提示：${item.content}`;
   if (item.kind === 'checkin_card') return `${who ?? '队友'}打卡了${item.stepIndex === null ? '' : `第 ${item.stepIndex + 1} 站`}${item.content ? ` · ${item.content}` : ''}`;
   if (item.kind === 'complete_notice') return `${who ?? '队友'}留下了一张票根`;
   return `${item.kind === 'text' && who ? `${who}：` : ''}${item.content}`;

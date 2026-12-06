@@ -11,6 +11,8 @@ import { Discovery } from './discovery';
 import { ApiError, fail } from './errors';
 import { prepareImage } from './images';
 import { Memories } from './memory';
+import { Assistant } from './assistant';
+import type { AssistantOptions } from './assistant';
 import { Rooms } from './rooms';
 import { createTask } from './tasks';
 import { catalog } from './seed/catalog';
@@ -22,8 +24,12 @@ const digest = (payload: unknown) => createHash('sha256').update(canonical(paylo
 interface StoredResponse { digest: string; status: number; response: string }
 
 /** Fixed Track A composition entry; the host owns /api, static files and JSON parsing. */
-export function createApiRouter(): Router {
+export function createApiRouter(options: { assistant?: AssistantOptions } = {}): Router {
   const router = Router(), store = getStore(), sessions = new Sessions(store), discovery = new Discovery(store), rooms = new Rooms(store), memories = new Memories(store);
+  const assistant = new Assistant(store, options.assistant);
+  const afterReply = (res: Response, action: () => Promise<void>) => res.once('finish', () => {
+    setImmediate(() => { void action().catch(() => {}); });
+  });
   const me = (res: Response): User => res.locals.user as User | null ?? fail(401, 'UNAUTHENTICATED', '先选个头像，认识一下吧');
   const viewer = (res: Response) => (res.locals.user as User | null)?.id ?? null;
   const param = (req: Request, name: string): string => z.string().min(1).max(128).parse(req.params[name]);
@@ -124,11 +130,15 @@ export function createApiRouter(): Router {
   route('feed', (req, res) => send(res, rooms.feed(param(req, 'roomId'), me(res).id, feedQuerySchema.parse(req.query))));
   route('sendMessage', (req, res) => {
     const input = sendMessageSchema.parse(req.body);
-    return write(req, res, 201, req.body, () => rooms.message(param(req, 'roomId'), me(res).id, input.content));
+    return write(req, res, 201, req.body, () => rooms.message(param(req, 'roomId'), me(res).id, input.content), item => {
+      afterReply(res, () => assistant.onMessage(item));
+    });
   });
   route('checkIn', (req, res) => {
     const input = checkInSchema.parse(req.body);
-    return write(req, res, 201, req.body, () => rooms.checkIn(param(req, 'roomId'), me(res).id, input));
+    return write(req, res, 201, req.body, () => rooms.checkIn(param(req, 'roomId'), me(res).id, input), result => {
+      afterReply(res, () => assistant.onCheckIn(result.checkIn));
+    });
   });
   route('complete', (req, res) => {
     const input = completeRoomSchema.parse(req.body), id = param(req, 'roomId'), userId = me(res).id;
@@ -136,7 +146,13 @@ export function createApiRouter(): Router {
     return write(req, res, 200, req.body, () => {
       fresh = !store.member(id, userId)?.completedAt;
       return rooms.complete(id, userId, input);
-    }, () => { if (fresh) memories.schedule(id); });
+    }, () => {
+      if (fresh) memories.schedule(id);
+      if (fresh && input.checkIn) {
+        const checkIn = store.checkIns(id, userId).at(-1)!;
+        afterReply(res, () => assistant.onCheckIn(checkIn));
+      }
+    });
   });
   route('ticket', (req, res) => send(res, store.ticket(param(req, 'roomId'))));
   route('polishMemory', (req, res) => {

@@ -77,6 +77,7 @@ interface FeedBase {
 export type RoomFeedItem = FeedBase & (
   | { kind: 'system'; event: 'joined' | 'left' | 'removed' | 'host_changed' | 'closed' }
   | { kind: 'text'; userId: Id }
+  | { kind: 'assistant'; userId: null }
   | { kind: 'checkin_card'; userId: Id; checkInId: Id }
   | { kind: 'complete_notice'; userId: Id; ticketRoomId: Id }
 );

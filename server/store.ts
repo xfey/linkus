@@ -75,6 +75,7 @@ export class Store {
     switch (row.kind) {
       case 'system': item = { ...base, kind: row.kind, event: row.event }; break;
       case 'text': item = { ...base, userId: row.userId!, kind: row.kind }; break;
+      case 'assistant': return { ...base, kind: 'assistant', userId: null, user: null };
       case 'checkin_card': item = { ...base, userId: row.userId!, kind: row.kind, checkInId: row.checkInId }; break;
       case 'complete_notice': item = { ...base, userId: row.userId!, kind: row.kind, ticketRoomId: row.ticketRoomId }; break;
     }

@@ -69,12 +69,13 @@ export function openDatabase(dataDir: string) {
       CREATE INDEX IF NOT EXISTS check_ins_member ON check_ins(roomId, userId);
       CREATE TABLE IF NOT EXISTS feed (
         id TEXT PRIMARY KEY, roomId TEXT NOT NULL REFERENCES rooms(id), userId TEXT REFERENCES users(id),
-        kind TEXT NOT NULL CHECK(kind IN ('system','text','checkin_card','complete_notice')),
+        kind TEXT NOT NULL CHECK(kind IN ('system','text','checkin_card','complete_notice','assistant')),
         content TEXT NOT NULL, images TEXT NOT NULL CHECK(json_valid(images)), stepIndex INTEGER,
         createdAt TEXT NOT NULL, event TEXT CHECK(event IN ('joined','left','removed','host_changed','closed')),
         checkInId TEXT REFERENCES check_ins(id), ticketRoomId TEXT REFERENCES rooms(id),
         CHECK(kind != 'system' OR event IS NOT NULL),
-        CHECK(kind = 'system' OR userId IS NOT NULL),
+        CHECK(kind IN ('system','assistant') OR userId IS NOT NULL),
+        CHECK(kind != 'assistant' OR userId IS NULL),
         CHECK(kind != 'checkin_card' OR checkInId IS NOT NULL),
         CHECK(kind != 'complete_notice' OR ticketRoomId IS NOT NULL)
       );
@@ -97,10 +98,39 @@ export function openDatabase(dataDir: string) {
         key TEXT NOT NULL, digest TEXT NOT NULL, status INTEGER NOT NULL, response TEXT NOT NULL,
         PRIMARY KEY(userId,method,path,key)
       );
-      PRAGMA user_version = 1;
+      CREATE TABLE IF NOT EXISTS assistant_events (
+        roomId TEXT NOT NULL REFERENCES rooms(id), triggerKey TEXT NOT NULL, createdAt TEXT NOT NULL,
+        PRIMARY KEY(roomId,triggerKey)
+      );
+      CREATE INDEX IF NOT EXISTS assistant_events_time ON assistant_events(roomId,createdAt DESC);
     `);
     db.prepare('INSERT OR IGNORE INTO metadata VALUES (?,?)').run('cursorSecret', randomBytes(32).toString('hex'));
   }).immediate();
+  try {
+    // Rebuild only feed, preserving every column and index. FK mode must change
+    // outside the transaction; a failed copy/check rolls the entire rebuild back.
+    const schema = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'feed'").get() as { sql: string };
+    if (!schema.sql.includes("'assistant'")) {
+      db.pragma('foreign_keys = OFF');
+      try {
+        db.transaction(() => {
+          const updated = schema.sql.replace(/CREATE TABLE\s+"?feed"?/i, 'CREATE TABLE feed_v2')
+            .replace("'system','text','checkin_card','complete_notice'", "'system','text','checkin_card','complete_notice','assistant'")
+            .replace("CHECK(kind = 'system' OR userId IS NOT NULL)", "CHECK(kind IN ('system','assistant') OR userId IS NOT NULL), CHECK(kind != 'assistant' OR userId IS NULL)");
+          db.exec(updated);
+          db.exec(`INSERT INTO feed_v2 (id,roomId,userId,kind,content,images,stepIndex,createdAt,event,checkInId,ticketRoomId)
+            SELECT id,roomId,userId,kind,content,images,stepIndex,createdAt,event,checkInId,ticketRoomId FROM feed;
+            DROP TABLE feed;
+            ALTER TABLE feed_v2 RENAME TO feed;
+            CREATE INDEX feed_cursor ON feed(roomId,createdAt,id);
+            CREATE UNIQUE INDEX one_completion_notice ON feed(roomId,userId) WHERE kind = 'complete_notice';
+            CREATE UNIQUE INDEX one_checkin_notice ON feed(checkInId) WHERE kind = 'checkin_card';`);
+          if ((db.pragma('foreign_key_check') as unknown[]).length) throw new Error('Database migration failed foreign key validation');
+          db.pragma('user_version = 2');
+        }).immediate();
+      } finally { db.pragma('foreign_keys = ON'); }
+    } else if (Number(db.pragma('user_version', { simple: true })) < 2) db.pragma('user_version = 2');
+  } catch (error) { db.close(); throw error; }
   return db;
 }
 

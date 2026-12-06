@@ -11,7 +11,7 @@ import { queryKeys } from '../../shared/api/query';
 import { heroIds, routes } from '../../shared/navigation/routes';
 import { useOverlays } from '../../shared/navigation/OverlayProvider';
 import { useSession } from '../../shared/session/SessionProvider';
-import { Avatar, AvatarStack, BottomSheet, LiquidGlass, PillButton, springs } from '../../shared/ui';
+import { Avatar, AvatarStack, BottomSheet, BrandMark, LiquidGlass, PillButton, springs } from '../../shared/ui';
 import { feedGrouping, mergeFeed, useRoom, useRoomAction, useRoomFeed } from './room-data';
 import { clockTime, InlineError, RoomError, RoomLoading, startLabel } from './room-ui';
 import styles from './rooms.module.css';
@@ -42,6 +42,7 @@ function FeedItem({ item, detail, mine, grouped }: { item: RoomFeedItemDTO; deta
   const { openUser } = useOverlays();
   const author = item.user;
   if (item.kind === 'system') return <div className={styles.systemLine}><span>{item.content}</span></div>;
+  if (item.kind === 'assistant') return <div className={styles.assistantNote} data-testid="assistant-message"><BrandMark size={18} /><p>{item.content}</p></div>;
   if (item.kind === 'complete_notice') return <Link className={styles.completeNotice} to={routes.ticket(item.ticketRoomId, 'chat')}><Ticket size={18} /><span>{author?.nickname ?? '队友'}留下了一张票根</span><ChevronRight size={15} /></Link>;
   if (item.kind === 'checkin_card') {
     const step = item.stepIndex === null ? null : detail.task.steps[item.stepIndex];

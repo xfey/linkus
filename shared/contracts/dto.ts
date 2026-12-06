@@ -18,7 +18,8 @@ export interface HealthDTO { status: 'ok'; phase: 'foundation' | 'demo' }
 export interface SessionDTO { user: User | null }
 export interface UserProfileDTO { user: User; joinedDays: number; ticketCount: number }
 export interface MemberDTO { member: RoomMember; user: User }
-export type RoomFeedItemDTO = RoomFeedItem & { user: User | null };
+export type RoomFeedItemDTO = Exclude<RoomFeedItem, { kind: 'assistant' }> & { user: User | null }
+  | Extract<RoomFeedItem, { kind: 'assistant' }> & { user: null };
 export type TicketSummaryDTO = Omit<TicketCard, 'timelineCheckIns'>;
 export interface RoomSummaryDTO {
   room: Room;

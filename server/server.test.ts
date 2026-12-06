@@ -11,6 +11,7 @@ import { INTEREST_IDS, LIMITS } from '../shared/contracts';
 import { createApiRouter } from './index';
 import { DAY, insertCheckIn, insertFeed, iso } from './db';
 import { closeStores, getStore } from './store';
+import type { AssistantOptions } from './assistant';
 
 let root: string;
 let origin: string;
@@ -50,11 +51,11 @@ class Client {
     return this.call<UploadedImageDTO>('POST', '/uploads/images', form, key ? { 'Idempotency-Key': key } : {});
   }
 }
-async function serve() {
+async function serve(assistant?: AssistantOptions) {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '64kb' }));
-  app.use('/api', createApiRouter());
+  app.use('/api', createApiRouter({ assistant }));
   app.use('/uploads', express.static(path.join(root, 'uploads')));
   app.use('/seed', express.static(path.resolve('server/assets')));
   http = app.listen(0, '127.0.0.1');
@@ -719,6 +720,30 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect((await a.call('POST', `/rooms/${ownedRoom}/complete`, { checkIn: check('', [uploaded.data.url]) })).status).toBe(200);
     const webp = await sharp(await png()).webp().toBuffer();
     expect((await a.image(webp)).status).toBe(201);
+  });
+
+  it('returns human messages before execution assistance and never retriggers an idempotent replay or join', async () => {
+    let release!: (response: Response) => void, requests = 0;
+    await stop(http); closeStores(); await serve({ config: { endpoint: 'https://model.test/v1/chat/completions', key: 'mock', model: 'deepseek-chat' },
+      fetcher: () => { requests++; return new Promise(resolve => { release = resolve; }); } });
+    const client = new Client(), friend = new Client(); await client.onboard(); await friend.onboard();
+    const { room } = await client.room();
+    expect(requests).toBe(0);
+    getStore().db.prepare("UPDATE rooms SET startTime = ?, status = 'active' WHERE id = ?").run(iso(Date.now() - 60_000), room.id);
+    await friend.call('POST', `/rooms/${room.id}/join`, {}); expect(requests).toBe(0);
+    const body = { content: '先从哪里开始拍' }, headers = { 'Idempotency-Key': 'assistant-first-message' };
+    const result = await client.call('POST', `/rooms/${room.id}/messages`, body, headers);
+    expect(result.status).toBe(201); // Provider request is still unresolved.
+    for (let i = 0; i < 50 && requests === 0; i++) await sleep(2);
+    expect(requests).toBe(1);
+    expect((await client.call('POST', `/rooms/${room.id}/messages`, body, headers)).json).toEqual(result.json);
+    await client.call('POST', `/rooms/${room.id}/messages`, { content: '我先看看' }); expect(requests).toBe(1);
+    const memberCount = getStore().members(room.id).length;
+    release(new Response(JSON.stringify({ choices: [{ message: { content: '先拍一张远景再补一张近景' } }] })));
+    for (let i = 0; i < 50 && !getStore().feedRows(room.id).some(item => item.kind === 'assistant'); i++) await sleep(2);
+    const feed = (await client.call<FeedDTO>('GET', `/rooms/${room.id}/feed`)).data;
+    expect(feed.items.filter(item => item.kind === 'assistant')).toMatchObject([{ userId: null, user: null, content: '先拍一张远景再补一张近景' }]);
+    expect(getStore().members(room.id)).toHaveLength(memberCount);
   });
 
   it('returns local tickets immediately while AI times out/fails, accepts plain text, and rejects stale revisions', async () => {

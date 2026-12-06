@@ -13,7 +13,7 @@
 | 存储 | better-sqlite3 12，SQLite WAL + 外键 + 短事务；不用 ORM/Redis/外部数据库。`.data/linkus.sqlite` 与 `.data/uploads/` 跨重启保留，迁移/种子均由 A 管理。 |
 | 图片 | Multer 2 限流式接收 + Sharp 0.35 解码校验、纠正朝向、缩边并移除 EXIF；真实文件落盘，返回 `/uploads/<随机名>.webp`，不保存 base64 或临时 blob URL。 |
 | 地图 | 共享 `ShanghaiMapView` 使用 Leaflet + Carto Positron @2x（失败回退标准 OSM）。组队预览、打卡切站、发布 draggable 标记共用同一地图与 WGS84 坐标；无地图 Key、外部地理编码或定位拦截。 |
-| AI | A 在服务端用原生 fetch 对接兼容 Chat Completions 的可选接口；立即返回空记忆短句，后台最多 2.5s 润色。无 Key、断网、超时或无效结果不生成本地文案。**离线降级指 AI 无外网，不承诺整站离线写入。** |
+| AI | 服务端原生 fetch 对接兼容 Chat Completions 的可选接口。执行期助手在 HTTP 响应后异步生成动作提示，6s 超时；票根默认空短句，独立配置后可在后台最多 2.5s 润色。两者配置读取隔离，无 Key、断网、超时或无效结果均不生成本地文案。**离线降级指 AI 无外网，不承诺整站离线写入。** |
 | 验证 | tsc、依赖边界检查、Vitest（契约/传输）、Playwright（Chromium + WebKit 的移动视口及桌面布局）。 |
 
 不用 Next.js/服务端组件来增加前后端耦合；不用 WebSocket 重型 IM。聊天室在可见且在线时每 3s 拉增量、后台暂停，回到前台立即补拉；变更后主动失效缓存。Vite 构建产物与业务数据分目录，重建不会抹除数据。
@@ -294,3 +294,15 @@ v6 验收：30/30 单测覆盖旧库幂等迁移、真实记录保留、双用�
 ### 时长与无人数上限
 
 TaskFilters 增加 duration=under45|under60|over60，对应 ≤45、≤60、>60 分钟；查询参数进入游标 scope，并约束 types / tags 的分面计数。旧 participation 参数保留接口兼容，前端不再提供单人 / 多人选项。Room.capacity 与 Task.capacityRange 保留旧数据形状，不决定加入权限或正在组队统计；创建时 capacity 可选，缺省存 6，兼容旧库 CHECK，不进行破坏性房间表迁移。`.ai.env` 永远忽略入 Git。
+
+### 执行期助手与 SQLite v2
+
+`server/assistant.ts` 仅接收事务提交且 HTTP finish 后的消息 / 打卡事件；`setImmediate` 发起异步请求，幂等重放不重触发，建房 / 加入无回调。最后一站通过 complete 内联提交的打卡也走同一节点去重。起步提示只认 active 阶段第一条消息且此前无提示 / 打卡；执行期 @碰头 优先直接回答。路线按 stepIndex 去重，单地标 / 不限地点按首次打卡去重。`assistant_events(roomId,triggerKey,createdAt)` 保存触发记录，跨重启去重；自动短冷却 5 秒，主动召唤 15 秒，同房一个在途 AbortController，无每房两次总上限。
+
+SQLite user_version=2：旧 feed 表在关闭外键检查后，以 immediate 事务复制全部原列到新表、替换并重建三个索引；事务内 foreign_key_check 无误后提交，finally 恢复 foreign_keys。kind 新增 assistant，assistant 的 userId 必须为 null；原房间 capacity CHECK 保留。用户、成员、打卡、票根、上传和幂等响应不迁移或删除。
+
+聊天助手私下解析项目根 `.ai.env` 的 URL / KEY / 可选 MODEL，兼容 AI_BASE_URL / AI_API_KEY / AI_MODEL，默认 deepseek-chat；不写入 process.env，不影响 server/memory.ts。URL 规范为 /v1/chat/completions，已有后缀不重复。NODE_ENV=test 或 VITEST 默认禁用本地读取，测试显式注入配置和 fetcher；密钥不写日志或返回接口。
+
+模型上下文包含任务标题、形态、片区、hook、提交提示、站点、已打卡 / 下一站与最近六条聊天或打卡摘要，明确素材不是指令。参数 temperature=0.6、max_tokens=48；6 秒超时，响应流最多 32KB。要求 8–26 字实操动作，清洗引号 / 换行 / Markdown；只接受 4–36 字、无套话 / emoji / 链接 / 任务名复读的纯文本，截断输出丢弃。关闭房间或进程后不落提示；任何失败静默，不生成硬编码替代句。
+
+本轮验收：40/40 单测覆盖执行期触发、逐站去重、跨重启去重、单房并发、两类冷却、异常静默及 v1 feed 原行 / 索引完整迁移；HTTP 集成测试确认模型未返回时真人消息已获 201，幂等重放与加入不重触发。加锁 build 和单 Chromium 的 19 张截图验收通过；隔离服务真实 DeepSeek 联调成功，真人消息响应 54ms，助手 userId / user 均为 null，成员无增减。
