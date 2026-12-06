@@ -3,7 +3,7 @@ import { Router } from 'express';
 import type { ErrorRequestHandler, Request, Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import type { ApiFailure, ApiSuccess, OperationName, Room, User } from '../shared/contracts';
+import type { ApiFailure, ApiSuccess, OperationName, Room, User, UserProfileDTO } from '../shared/contracts';
 import { checkInSchema, completeRoomSchema, createRoomSchema, createTaskSchema, createSessionSchema, endpoints, feedQuerySchema, LIMITS, pageQuerySchema, sendMessageSchema, switchIdentitySchema, taskQuerySchema, updateProfileSchema } from '../shared/contracts';
 import { canonical } from './cursors';
 import { DAY, iso } from './db';
@@ -16,6 +16,7 @@ import { createTask } from './tasks';
 import { catalog } from './seed/catalog';
 import { sameOrigin, Sessions } from './session';
 import { getStore } from './store';
+import { calculateBadges } from './badges';
 
 const emptySchema = z.object({}).strict();
 const digest = (payload: unknown) => createHash('sha256').update(canonical(payload)).digest('hex');
@@ -85,8 +86,11 @@ export function createApiRouter(): Router {
   route('updateProfile', (req, res) => send(res, sessions.update(me(res).id, updateProfileSchema.parse(req.body))));
   route('profile', (req, res) => {
     const user = store.user(param(req, 'userId'));
+    const ticketRooms = store.userTicketRooms(user.id);
+    const hostedRoomCount = store.one<{ count: number }>('SELECT count(*) AS count FROM rooms WHERE hostUserId = ?', user.id)!.count;
     return send(res, { user, joinedDays: Math.max(1, Math.floor((Date.now() - Date.parse(user.joinedAt)) / DAY) + 1),
-      ticketCount: store.userTicketRooms(user.id).length });
+      ticketCount: ticketRooms.length,
+      badges: calculateBadges(user.id, ticketRooms.map(room => store.ticket(room.id)), hostedRoomCount) } satisfies UserProfileDTO);
   });
   route('userTickets', (req, res) => send(res, discovery.tickets('user', param(req, 'userId'), pageQuerySchema.parse(req.query), viewer(res))));
   route('tasks', (req, res) => send(res, discovery.tasks(taskQuerySchema.parse(req.query), res.locals.user as User | null)));

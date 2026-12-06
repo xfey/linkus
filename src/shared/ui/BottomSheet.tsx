@@ -24,7 +24,9 @@ export function BottomSheet({ open, onClose, title, description, children, fixed
         onOpenAutoFocus={() => { previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
         onCloseAutoFocus={event => {
           event.preventDefault();
-          if (!portal.querySelector('[role="dialog"][data-state="open"]')) previousFocus.current?.focus({ preventScroll: true });
+          const topSheet = Array.from(portal.querySelectorAll('[role="dialog"][data-state="open"]')).at(-1);
+          // A nested badge sheet returns focus to its trigger in the still-open profile.
+          if (!topSheet || (previousFocus.current && topSheet.contains(previousFocus.current))) previousFocus.current?.focus({ preventScroll: true });
         }}>
         <motion.section className={styles.sheet} data-size={size}
           initial={{ y: reduce ? 0 : '100%' }} animate={{ y: 0 }} exit={{ y: reduce ? 0 : '100%', opacity: reduce ? 0 : 1 }}

@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3';
 import type { CheckIn, MemberDTO, Room, RoomDetailDTO, RoomFeedItem, RoomFeedItemDTO, RoomMember, RoomSummaryDTO, Task, TicketCard, User } from '../shared/contracts';
 import { eventId, insertFeed, iso, openDatabase, present } from './db';
 import { required } from './errors';
-import { seedDatabase, sharedHistoryRoomIds } from './seed/data';
+import { seedDatabase } from './seed/data';
 
 type UserRow = Omit<User, 'interestTags'> & { interestTags: string; demo: number };
 type CheckInRow = Omit<CheckIn, 'images'> & { images: string };
@@ -111,13 +111,11 @@ export class Store {
           ? members.filter(m => m.member.userId !== userId && m.member.completedAt === null).map(m => m.member.userId) : [] } };
   }
   memory(roomId: string) { return required(this.one<MemoryRow>('SELECT * FROM ticket_memories WHERE roomId = ?', roomId), '这次小队还没有票根'); }
-  /** Public profile walls share the two existing seed tickets without adding members. */
+  /** Only this user's durable completion records belong on their profile wall. */
   userTicketRooms(userId: string) {
     return this.all<{ id: string }>(`SELECT r.id FROM rooms r JOIN ticket_memories t ON t.roomId = r.id
-      WHERE r.firstCompletedAt IS NOT NULL AND (
-        EXISTS (SELECT 1 FROM room_members m WHERE m.roomId = r.id AND m.userId = ? AND m.completedAt IS NOT NULL)
-        OR (r.id IN (?, ?) AND EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND u.demo = 0)))`,
-    userId, ...sharedHistoryRoomIds, userId);
+      JOIN room_members m ON m.roomId = r.id
+      WHERE r.firstCompletedAt IS NOT NULL AND m.userId = ? AND m.completedAt IS NOT NULL`, userId);
   }
   ticket(roomId: string): TicketCard {
     const room = this.room(roomId), task = this.task(room.taskId), memory = this.memory(roomId);

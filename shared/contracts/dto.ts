@@ -16,7 +16,18 @@ export interface CatalogDTO {
 }
 export interface HealthDTO { status: 'ok'; phase: 'foundation' | 'demo' }
 export interface SessionDTO { user: User | null }
-export interface UserProfileDTO { user: User; joinedDays: number; ticketCount: number }
+export interface BadgeProgressDTO {
+  id: string;
+  name: string;
+  /** Bundled transparent icon filename; rendered as an alpha mask. */
+  icon: string;
+  condition: string;
+  /** Zero means locked; the early-explorer badge has a single tier. */
+  tier: 0 | 1 | 2 | 3;
+  current: number;
+  targets: number[] | null;
+}
+export interface UserProfileDTO { user: User; joinedDays: number; ticketCount: number; badges?: BadgeProgressDTO[] }
 export interface MemberDTO { member: RoomMember; user: User }
 export type RoomFeedItemDTO = RoomFeedItem & { user: User | null };
 export type TicketSummaryDTO = Omit<TicketCard, 'timelineCheckIns'>;

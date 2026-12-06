@@ -18,3 +18,4 @@ test-results/
 # High-resolution source images stay local; commit the optimized WebP assets.
 docs/assets/
 docs/realimg/
+docs/*.zip
