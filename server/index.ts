@@ -11,6 +11,8 @@ import { Discovery } from './discovery';
 import { ApiError, fail } from './errors';
 import { prepareImage } from './images';
 import { Memories } from './memory';
+import { createMapConfigRouter } from './map';
+export { createAMapServiceRouter } from './map';
 import { Rooms } from './rooms';
 import { createTask } from './tasks';
 import { catalog } from './seed/catalog';
@@ -30,6 +32,7 @@ export function createApiRouter(): Router {
   const envelope = <T>(res: Response, data: T): ApiSuccess<T> => ({ data, meta: { requestId: res.locals.requestId as string } });
   const send = <T>(res: Response, data: T, status = 200) => res.status(status).json(envelope(res, data));
 
+  router.use(createMapConfigRouter());
   router.use((req, res, next) => {
     res.locals.requestId ??= randomUUID();
     res.setHeader('Cache-Control', 'no-store');

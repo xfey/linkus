@@ -12,7 +12,7 @@
 | 服务 | Node 24 LTS（兼容当前环境 Node 25）+ Express 5。开发使用 Vite middleware，生产托管构建产物，**同一个 Node 进程、同一个端口、同源 cookie/API/图片**。无需 CORS 与独立 BFF。 |
 | 存储 | better-sqlite3 12，SQLite WAL + 外键 + 短事务；不用 ORM/Redis/外部数据库。`.data/linkus.sqlite` 与 `.data/uploads/` 跨重启保留，迁移/种子均由 A 管理。 |
 | 图片 | Multer 2 限流式接收 + Sharp 0.35 解码校验、纠正朝向、缩边并移除 EXIF；真实文件落盘，返回 `/uploads/<随机名>.webp`，不保存 base64 或临时 blob URL。 |
-| 地图 | 共享 `ShanghaiMapView` 使用 Leaflet + Carto Positron @2x（失败回退标准 OSM）。组队预览、打卡切站、发布 draggable 标记共用同一地图与 WGS84 坐标；无地图 Key、外部地理编码或定位拦截。 |
+| 地图 | 共享 `ShanghaiMapView` 按服务端配置使用高德 JS API 2.0（远山黛 whitesmoke），无 Key 或加载失败时使用 Leaflet + Carto Positron @2x（瓦片失败回退标准 OSM）。三种地图交互统一使用 WGS84 输入与回调，高德内部转换为 GCJ-02；不增加地理编码或定位拦截。配置见文末双引擎说明。 |
 | AI | A 在服务端用原生 fetch 对接兼容 Chat Completions 的可选接口；立即返回空记忆短句，后台最多 2.5s 润色。无 Key、断网、超时或无效结果不生成本地文案。**离线降级指 AI 无外网，不承诺整站离线写入。** |
 | 验证 | tsc、依赖边界检查、Vitest（契约/传输）、Playwright（Chromium + WebKit 的移动视口及桌面布局）。 |
 
@@ -235,7 +235,7 @@ npm start                       # 同一个端口提供 SPA/API/本地图片
 curl http://localhost:3000/api/health
 ```
 
-构建输出 `dist/client` + `dist/server/serve.js`；从仓库根运行，保留 production dependencies 与 `server/assets`。同一局域网手机可访问主机IP:3000；微信扫码演示时使用可达的 HTTPS 域名指向该端口，无微信 OAuth/SDK/地图 Key。私密 Key 仅服务端环境变量，禁止 VITE_ 前缀。
+构建输出 `dist/client` + `dist/server/serve.js`；从仓库根运行，保留 production dependencies 与 `server/assets`。同一局域网手机可访问主机IP:3000；微信扫码演示时使用可达的 HTTPS 域名指向该端口，无微信 OAuth/SDK。高德地图为可选配置；Web JS Key 按官方 SDK 要求可公开，安全密钥与 AI Key 仅服务端读取，禁止 VITE_ 前缀。
 
 生产备份与恢复要同时包含 SQLite 和 uploads；推荐停服后复制整个 LINKUS_DATA_DIR，再启动；WAL 模式不要在运行中只拷贝 .sqlite。`.data` 是当前开发默认，服务器正式持久数据可用 LINKUS_DATA_DIR 指向 `/var/lib/linkus`，本阶段不部署/不建立远端服务。
 
@@ -290,3 +290,56 @@ HTTP 入口 `createHttpApp` 设置 `app.set('trust proxy', 1)`；单层反代需
 `Store.userTicketRooms()` 是公开个人墙列表与计数的共同来源：真实档案用户（demo = 0）合并两张实际存在且已完成的历史票根，再与自己的成员完成记录按 room 去重；示例用户仅按成员记录查询。排序与分页仍由 Discovery 的完成时间 / roomId 游标执行。读取不会创建 room_members 或复制票根；任务足迹与推荐历史继续按实际记录计算。
 
 v6 验收：30/30 单测覆盖旧库幂等迁移、真实记录保留、双用户个人墙成员隔离、分页去重与缺失房间；typecheck、边界检查、加锁生产构建和 17 张高清截图通过。真实浏览器验证 `?from=mine` 打开两张完整实拍时间线、老会话刷新、明信片三处隐藏地图、漕河泾新封面与完整地名；console / page / HTTP ≥400 为 0，验证进程与临时数据已清理。未触碰生产服务或生产数据库。
+
+### 高德 JS API 2.0 与 Leaflet 双引擎
+
+`ShanghaiMapView` 保留原 Props、三处 `data-testid` 与布局：`preview` 是 148px 只读预览，`checkin` 点击编号切站，`pick` 支持拖钉、键盘微调和空白选点。两套引擎共用 `map-pin.ts` 的固定 SVG、编号与完成对勾，地名只写 DOM 属性；路线为 `#91b6a1`、圆头圆角。高德使用低饱和 `amap://styles/whitesmoke`，保留原生 Logo 与版权，Leaflet 保留实际瓦片源版权。引擎仍只在 `src/shared/ui/`，各 Track 无直接互相导入。
+
+首次挂地图时懒取 `GET /api/map-config`，页面内共用 Promise，未挂地图不请求。配置无 Key 时为 `{ provider: 'osm' }`，不会加载任何高德脚本或请求安全代理；仍沿用原 Carto → OSM 瓦片降级。配置请求失败或超过 2.5 秒也使用 Leaflet。有 Key 时响应为 `{ provider: 'amap', key, serviceHost: '/_AMapService', style, hasSecurityProxy }`，这是独立的公开配置 JSON，不套业务 API 的 data/meta 信封，也不要求会话。
+
+加载高德脚本前，前端先把同源绝对代理地址写入 `window._AMapSecurityConfig.serviceHost`，随后以单例 Promise 加载 `https://webapi.amap.com/maps?v=2.0&key=…`。脚本错误、6 秒超时、缺少 SDK、构造/覆盖物初始化异常、地图 error 或 6 秒没有 complete 都静默切换 Leaflet，当前 Props 和草稿坐标保留。每张地图用 ResizeObserver 自适应尺寸，首次 fitView 适配路线；卸载清理观察器、计时器、覆盖物引用并 `map.destroy()`。页面内失败的 SDK Promise 不反复请求，刷新页面可重试。
+
+**坐标约定不可改变**：`server/seed/catalog.ts`、SQLite、API、组件 Props 与 `onMove/onMapClick` 始终是 WGS84，不迁移旧数据。`geo.ts` 零依赖执行 WGS84 → GCJ-02 后再交给高德 marker、折线和中心；高德拖钉/点图/键盘回传先迭代反算 GCJ-02 → WGS84，最后才保留 6 位小数。Leaflet 直接使用原 WGS84。上海武康大楼、漕河泾、外白渡桥、西岸及视窗网格测试要求往返误差 <1 米；这个误差衡量两套坐标数学转换的一致性，不是外业测绘精度。中国常用范围外不应用偏移。
+
+#### 配置与安全代理
+
+复制 `.amap.env.example` 到项目根 `.amap.env`，在高德控制台申请 **Web端（JS API）** 类型凭证，并填写实际访问域名白名单：
+
+```env
+AMAP_KEY=你的Web端JS_API_Key
+AMAP_SK=你的安全密钥jscode
+AMAP_STYLE=amap://styles/whitesmoke
+```
+
+`AMAP_STYLE` 可省略。`AMAP_SK` 兼容别名 `AMAP_SECURITY_JS_CODE`；环境变量优先于文件，同一来源中优先 `AMAP_SK`。也支持通过环境变量 `AMAP_ENV_FILE=/绝对路径/.amap.env` 指定文件，默认 `path.resolve('.amap.env')`（从项目根运行）。`server/map.ts` 每次请求按需读取，不将文件内容写回 `process.env`；新增或修改文件后刷新页面即可生效，无须重建/重启。模块级前端缓存会持续到页面刷新。测试 `NODE_ENV=test` 默认不读取本地文件，即使设置了 `AMAP_ENV_FILE` 也不会误用真实密钥；配置读取单测显式注入自己的临时路径与环境。
+
+`.amap.env` 已被 Git 忽略；真实文件不得入库，示例文件只放占位符。`AMAP_KEY` 为浏览器 SDK 公开 Key，`AMAP_SK` / `AMAP_SECURITY_JS_CODE` 是服务端秘密，绝不放入配置响应、前端构建、浏览器全局或日志。
+
+`server/index.ts` 挂公开配置路由并导出代理路由，`tools/http.ts` 将代理挂到 **根路径** `/_AMapService`，在 SPA fallback 之前处理；现有把整个站点反代到 Express 的 Nginx 无须修改。仅有安全密钥时启用代理，无安全密钥返回 404：
+
+- `/_AMapService/v4/map/styles` → `https://webapi.amap.com/v4/map/styles`
+- `/_AMapService/v3/*` → `https://restapi.amap.com/v3/*`
+
+代理仅接受 GET/HEAD 和白名单路径字符，拒绝路径穿越、编码路径及其他版本；替换浏览器传入的任何 jscode 参数，由服务端追加安全密钥。上游域名固定且不跟随重定向，不转发会话 Cookie/Authorization，只传 Accept 与条件缓存头；回传 Content-Type、Cache-Control、Expires、ETag、Last-Modified，不转发 Cookie、Location 或压缩后的长度。上游请求/读体超时 5 秒、响应限制 8MiB，错误仅返回通用 502/504，不输出含密钥的上游 URL 或错误正文。
+
+连通性记录：2026-12-06 10:24:44 UTC，本服务器对 `https://webapi.amap.com/maps?v=2.0` 执行一次 `curl -I --connect-timeout 8 --max-time 15`，返回 HTTP 200。这只验证服务器到公网高德的连通性，凭证/域名白名单及实际地图以浏览器验收为准。
+
+浏览器兼容处理：高德 `v3/log/init` JSONP 偶尔缺失/错误标注 Content-Type；代理对合法 callback 响应明确设为 JavaScript，保留全站 `nosniff`。单地标不创建空 Polyline，避免 SDK 自身报错。SDK 在多次创建/销毁地图后可能不再填充原生版权文字，因此原生 Logo/版权节点全部保留，并在右下角稳定补充「© 高德地图」来源链接。
+
+开发安全：Vite 保留默认 `.env`、证书和 `.git` 禁读规则，并新增 `.amap.env`，避免本地开发服务器直接提供凭证文件。真实 HTTP 测试同时覆盖普通路径与 `/@fs`，应为 403 且无秘密正文。
+
+验证记录（2026-12-06）：类型检查、依赖边界检查、53/53 单测及加锁生产构建通过。`geo.test.ts` 覆盖四个地标与上海视窗网格，往返最大计算误差远小于 1 米。服务端验证公开配置、两种安全密钥名、文件/环境变量优先级、测试隔离、固定上游白名单、jscode 注入、JSONP MIME、重定向拒绝、网络/读体超时与 8MiB 上限；外部请求均 mock。
+
+以 `flock /tmp/linkus-browser.lock`、单独 `PORT=3195`、worktree 内 mktemp 数据目录、真实凭证文件与单 Chromium 完成真实 SDK 验收：武康/漕河泾/西岸坐标转换、148px 只读预览、路线点击切站/完成对勾、发布点图反算/鼠标拖钉/键盘微调/加站/手动命名、发布后 WGS84 持久化一致。三处均为 `data-source="amap"`，实际 WebGL 远山黛底图与合规 Logo/来源可见；整个 SPA 只请求一次配置和一次 SDK，7 次建图销毁其中 6 次，尺寸观察器正常工作。真实流程 console error / page error / HTTP ≥400 / 安全密钥泄露均为 0。
+
+同一 Chromium 中串行新建隔离 context，分别模拟无 Key、脚本错误、脚本 6 秒超时、构造异常，均自动回退到实际 Leaflet 底图且点选仍可用；预期故障产生的请求错误与真实高德零错误验收分开统计。Chromium 使用 390×844 / DPR2 移动设备仿真和 Android UA；SDK 对默认 Linux HeadlessChrome UA 会选择栅格模式，因此不将该模式误记为 whitesmoke 验收，也不在产品代码中伪造 UA。
+
+三张截图为 `01-amap-squad-preview.png`、`02-amap-checkin-route.png`、`03-amap-create-pick.png`，另附 `verification.json`，保存在本轮指定的 `scratch/amap-screenshots/`。复验脚本随分支保留，读取真实凭证但不打印密钥：
+
+```sh
+flock /tmp/linkus-browser.lock npm run build
+AMAP_ENV_FILE=/绝对路径/.amap.env AMAP_SCREENSHOT_DIR=/截图输出目录 \
+  flock /tmp/linkus-browser.lock bash tools/verify-amap.sh
+```
+
+脚本只启动自己的临时服务与一个 Chromium，trap/finally 清理进程与数据；未合入 main、未修改或重启线上服务。地图服务使用条件、域名白名单及物理手机微信环境仍由实际部署配置决定。
