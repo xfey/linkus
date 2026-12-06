@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import express from 'express';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
-import { createApiRouter } from '../server/index';
+import { createAMapServiceRouter, createApiRouter } from '../server/index';
 import type { ApiFailure } from '../shared/contracts';
 
 export function createHttpApp() {
@@ -10,6 +10,7 @@ export function createHttpApp() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use((_req, res, next) => { res.locals.requestId = randomUUID(); res.setHeader('X-Content-Type-Options', 'nosniff'); next(); });
+  app.use('/_AMapService', createAMapServiceRouter());
   app.use('/api', express.json({ limit: '64kb' }));
   app.use('/api', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); }, createApiRouter(), notFound);
   const dataRoot = path.resolve(process.env.LINKUS_DATA_DIR ?? '.data');
