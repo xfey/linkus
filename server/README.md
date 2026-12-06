@@ -28,7 +28,7 @@ PORT=3101 LINKUS_DATA_DIR=server/.test-manual npm run dev
 
 ## 轻量 AI
 
-不开 Key 即可完整结算。每次个人完成在事务内更新本地短语与票根 revision，响应直接返回；可选润色随后在事务外发起。`AI_API_KEY`、`AI_BASE_URL`、`AI_MODEL` 对应兼容 Chat Completions 的服务，`AI_TIMEOUT_MS` 可缩短超时，最大固定为 2500ms。仅接受 4–40 字单行纯文本，限制响应字节量；断网、超时、服务错误及非法结果保持已有可用短语。新成员完成会中止旧润色，并以 revision 条件更新防止陈旧结果覆盖。密钥不会进入响应或日志。
+不开 Key 即可完整结算。每次个人完成在事务内将记忆短句置为空串并更新票根 revision，响应直接返回；可选润色随后在事务外发起。`AI_API_KEY`、`AI_BASE_URL`、`AI_MODEL` 对应兼容 Chat Completions 的服务，`AI_TIMEOUT_MS` 可缩短超时，最大固定为 2500ms。仅接受 4–40 字单行纯文本，限制响应字节量；断网、超时、服务错误及非法结果保留空串或此前有效的外部模型结果，不生成本地抒情文案。新成员完成会中止旧润色，并以 revision 条件更新防止陈旧结果覆盖。密钥不会进入响应或日志。
 
 ## 上海种子与素材
 
@@ -60,3 +60,5 @@ flock /tmp/linkus-browser.lock bash -lc 'cd /home/ubuntu/projects/linkus-worktre
 ```
 
 阶段 4：`seed:concise-copy:v3` 更新策展短文案；`seed:two-histories:v4` 收敛具名历史种子房，保留用户数据。生产 HTTP 入口设置 trust proxy=1，单层 HTTPS 反代需保留 Host 与 X-Forwarded-Proto。
+
+视觉校准：`seed:visual-clarity:v5` 一次性更新九个预置任务标题、清空两张历史票根的 `aiMemoryTitle`，并仅清理已知种子房中初次种子时间之前的预置套话。用户参与数据、上传与幂等响应不变。

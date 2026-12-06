@@ -8,7 +8,7 @@ import { routes } from '../../shared/navigation/routes';
 import { useSession } from '../../shared/session/SessionProvider';
 import { EmptyState, PillButton } from '../../shared/ui';
 import { useSessionRecovery } from './room-data';
-import { RoomError, RoomLoading, startLabel, typeLabels } from './room-ui';
+import { RoomError, RoomLoading, startLabel } from './room-ui';
 import styles from './rooms.module.css';
 
 function summary(item: RoomFeedItemDTO | null) {
@@ -32,7 +32,7 @@ export function ActiveRoomsPage() {
       <ul className={styles.roomList}>{items.map(({ room, task, memberCount, latestFeedItem }) => <li key={room.id}>
         <Link className={styles.roomCard} to={routes.room(room.id)}>
           <img className={styles.roomThumbnail} src={task.coverImage} alt="" />
-          <div className={styles.roomWords}><h2>{task.title}</h2><p className={styles.roomMeta}>{typeLabels[task.type]} · {memberCount} 人同房</p><p className={styles.roomMeta}>{startLabel(room.startTime)}</p><p className={styles.roomSummary}>{summary(latestFeedItem)}</p></div>
+          <div className={styles.roomWords}><h2>{task.title}</h2><p className={styles.roomMeta}>{startLabel(room.startTime)} · {memberCount} 人同房</p><p className={styles.roomSummary}>{summary(latestFeedItem)}</p></div>
           <ChevronRight className={styles.roomChevron} size={17} />
         </Link>
       </li>)}</ul>}

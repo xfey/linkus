@@ -101,6 +101,7 @@ export interface TicketCard {
   task: TicketTask;
   /** First completed participant's photo, otherwise the curated task cover. */
   heroImage: ImageUrl;
+  /** Empty until an optional external model supplies a subtitle. */
   aiMemoryTitle: string;
   memorySource: 'local' | 'ai';
   memoryStatus: 'ready' | 'pending';

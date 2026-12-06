@@ -1,5 +1,5 @@
 .glass {
-  position: relative;
+  position: relative; isolation: isolate;
   border-radius: var(--radius-pill);
   border: 1px solid var(--color-glass-edge);
   background: var(--color-glass);
@@ -8,7 +8,7 @@
   box-shadow: var(--shadow-glass), inset 0 1px 0 var(--color-glass-edge), inset 0 -1px 0 var(--color-glass-bottom);
 }
 .glass::before {
-  content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  content: ''; position: absolute; z-index: -1; inset: 0; pointer-events: none; border-radius: inherit;
   background: var(--color-glass-sheen);
 }
 .glassCard { border-radius: var(--radius-card); }
@@ -22,7 +22,7 @@
   border: 1px solid transparent; border-radius: var(--radius-pill); font-size: 14px; line-height: 1; font-weight: 600;
   white-space: nowrap; flex-shrink: 0;
 }
-.primary { color: var(--color-surface); background: var(--color-pine) var(--color-primary-sheen); box-shadow: var(--shadow-primary); }
+.primary { color: var(--color-surface); background: var(--color-pine); box-shadow: var(--shadow-primary); }
 .tinted { color: var(--color-pine-ink); background: var(--color-pine-soft); border-color: var(--color-pine-border); }
 .primary:active:not(:disabled) { background: var(--color-pine-hover); }
 .tinted:active:not(:disabled) { background: var(--color-pine-soft-hover); }
@@ -67,7 +67,7 @@
 .sheetHeading > button { margin-top: -4px; margin-right: -8px; color: var(--color-secondary); }
 .sheetScroll { overflow-y: auto; overscroll-behavior-y: contain; min-height: 0; padding: 0 var(--sheet-inset) calc(24px + var(--safe-bottom)); scrollbar-width: none; }
 .sheetScroll::-webkit-scrollbar { display: none; }
-.ticketShadow { filter: drop-shadow(0 5px 10px rgb(var(--shadow-ink-rgb) / 5%)); }
+.ticketShadow { filter: drop-shadow(0 2px 6px rgb(var(--shadow-ink-rgb) / 3%)); }
 .ticket { position: relative; background: var(--color-surface); border-radius: var(--radius-ticket); overflow: hidden;
   -webkit-mask-image: radial-gradient(circle 8px at 0 calc(100% - 64px), transparent 98%, #000 100%), radial-gradient(circle 8px at 100% calc(100% - 64px), transparent 98%, #000 100%);
   mask-image: radial-gradient(circle 8px at 0 calc(100% - 64px), transparent 98%, #000 100%), radial-gradient(circle 8px at 100% calc(100% - 64px), transparent 98%, #000 100%);
@@ -75,7 +75,7 @@
 }
 .ticketMain { padding: var(--ticket-inset) var(--ticket-inset) 16px; }
 .ticketImage { width: 100%; aspect-ratio: 2 / 1; object-fit: cover; border-radius: var(--radius-ticket-image); background: var(--color-group); }
-.ticketWords { padding: 16px 8px 0; }
+.ticketWords { padding: 20px 8px 0; }
 .ticketWords h3 { font-size: 17px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .ticketWords p { color: var(--color-secondary); font-size: 13px; margin-top: 4px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .ticketFooter { height: 64px; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; }

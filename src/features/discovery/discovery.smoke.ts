@@ -85,7 +85,7 @@ try {
   await page.screenshot({ path: `${output}/onboarding.png` });
   await page.getByRole('button', { name: '逛逛上海' }).evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click(); });
   await page.waitForURL('**/discover');
-  await page.getByRole('heading', { name: '探索' }).waitFor();
+  await page.getByRole('heading', { name: 'LinkUs' }).waitFor();
   assert.deepEqual({ grid, limited, submissions: sessions.length, input: sessions[0] }, { grid: { count: 8, columns: 2 }, limited: true, submissions: 1, input: { nickname: '阿满', avatar: catalog.avatars[1]!.url, interestTags: ['walk', 'photo'] } });
   console.log('PASS 1/5 引导：2×4、2–4 标签、头像昵称、重复提交保护');
 
@@ -105,7 +105,7 @@ try {
   await page.getByTestId('discovery-task-card').nth(2).waitFor();
   await filter.click();
   await panel.waitFor({ state: 'detached' });
-  assert.ok(initiallyCollapsed && facet?.includes('1') && empty && filtersSeen.some(value => value.types?.includes('route') && value.tags?.includes('photo') && value.participation === 'solo') && await page.getByTestId('discovery-task-card').count() === 3);
+  assert.ok(initiallyCollapsed && facet === '路线' && empty && filtersSeen.some(value => value.types?.includes('route') && value.tags?.includes('photo') && value.participation === 'solo') && await page.getByTestId('discovery-task-card').count() === 3);
   console.log('PASS 2/5 筛选：默认折叠、组合条件、facets、空态与清空');
 
   // 3. The two-line information bar leaves ≥12px beside its fixed CTA, including 320px.
@@ -115,13 +115,13 @@ try {
     layouts.push(...await page.getByTestId('task-footer').evaluateAll(elements => elements.map(element => {
       const info = element.querySelector<HTMLElement>('[data-testid="task-footer-info"]')!;
       const button = element.lastElementChild!;
-      return { gap: button.getBoundingClientRect().left - info.getBoundingClientRect().right, rows: info.children.length, contained: button.getBoundingClientRect().right <= element.getBoundingClientRect().right && info.scrollWidth <= info.clientWidth, white: getComputedStyle(element.parentElement!).backgroundColor === 'rgb(255, 255, 255)' };
+      return { gap: button.getBoundingClientRect().left - info.getBoundingClientRect().right, rows: info.children.length, contained: button.getBoundingClientRect().right <= element.getBoundingClientRect().right && info.scrollWidth <= info.clientWidth, white: getComputedStyle(element.closest('article')!).backgroundColor === 'rgb(255, 255, 255)' };
     })));
     await page.screenshot({ path: `${output}/discover-${width}.png` });
   }
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.getByTestId('task-footer').getByText(/份足迹|差\s*\d/).count(), 0);
-  assert.ok(layouts.every(layout => layout.gap >= 12 && layout.rows === 2 && layout.contained && layout.white));
+  assert.ok(layouts.every(layout => layout.gap >= 14 && layout.rows === 2 && layout.contained && layout.white));
   console.log('PASS 3/5 任务卡：390/320px 两行白底条、安全间距、精简组队状态');
 
   // 4. Same-level join/create cards, full rooms, profile return, Shanghai time and retry.
@@ -135,12 +135,12 @@ try {
   const full = await sheet.getByRole('button', { name: '已满', exact: true }).isDisabled();
   await page.waitForTimeout(500); // Sheet motion is JS-driven, so screenshot animations=disabled cannot settle it.
   await page.screenshot({ path: `${output}/squad.png` });
-  await sheet.getByLabel('碰头小提示（选填）').fill('穿米白外套');
+  await sheet.getByLabel('备注（选填）').fill('穿米白外套');
   await sheet.getByRole('button', { name: '查看小陈的档案' }).first().click();
   const profile = page.getByRole('dialog', { name: '朋友的票根', exact: true });
   await profile.getByRole('button', { name: '关闭抽屉' }).click();
   sheet = page.getByRole('dialog', { name: tasks[0]!.title, exact: true });
-  const preserved = await sheet.getByLabel('碰头小提示（选填）').inputValue() === '穿米白外套';
+  const preserved = await sheet.getByLabel('备注（选填）').inputValue() === '穿米白外套';
   await sheet.getByRole('button', { name: '加入', exact: true }).click();
   await page.waitForURL('**/rooms/open');
   await page.goto(`${base}/discover`);
@@ -149,10 +149,10 @@ try {
   const wallTime = new Date(Date.now() + 2 * 86400_000 + 8 * 3600_000).toISOString().slice(0, 16);
   await sheet.getByLabel('开始时间（上海时间）').fill(wallTime);
   await sheet.getByLabel('人数上限').selectOption('3');
-  await sheet.getByLabel('碰头小提示（选填）').fill('穿米白外套');
+  await sheet.getByLabel('备注（选填）').fill('穿米白外套');
   await sheet.getByRole('button', { name: '创建', exact: true }).click();
   await sheet.getByRole('alert').waitFor();
-  const retainedAfterFailure = await sheet.getByLabel('碰头小提示（选填）').inputValue() === '穿米白外套';
+  const retainedAfterFailure = await sheet.getByLabel('备注（选填）').inputValue() === '穿米白外套';
   await page.screenshot({ path: `${output}/squad-retry.png` });
   await sheet.getByRole('button', { name: '创建', exact: true }).click();
   await page.waitForURL('**/rooms/created');

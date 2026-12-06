@@ -36,7 +36,6 @@ function CheckInForm({ detail }: { detail: RoomDetailDTO }) {
   const blobs = useRef(new Set<string>());
   const uploads = useRef(new Map<string, AbortController>());
   const draft = drafts[selected] ?? emptyDraft;
-  const step = task.steps[selected];
   const isRoute = task.type === 'route';
   const finalStep = !isRoute || selected === task.steps.length - 1;
   const hasContent = Boolean(draft.note.trim() || draft.photos.length);
@@ -129,14 +128,13 @@ function CheckInForm({ detail }: { detail: RoomDetailDTO }) {
     {isRoute && <div className={styles.stationTabs} role="group" aria-label="选择打卡站点">{task.steps.map((s, i) => <button key={s.id} type="button" aria-pressed={selected === i} disabled={Boolean(action.busy)} onClick={() => select(i)} data-done={completed.has(i)}>{completed.has(i) ? <Check size={14} /> : <span>{String(i + 1).padStart(2, '0')}</span>}{s.name}</button>)}</div>}
     {readOnly ? <EmptyState title={myMembership?.completedAt ? '这一程，已经收进你的票根' : room.status === 'closed' ? '房间已归档，留下的记录还在' : '你已离开这个小队'} action={myMembership?.completedAt ? <PillButton onClick={() => navigate(routes.ticket(room.id, 'chat'))}>看票根</PillButton> : <Link className={styles.backLink} to={routes.room(room.id)}>回聊天室</Link>} /> : <>
       <article className={styles.checkInCard}>
-        <p className={styles.creationPrompt}>{step?.prompt ?? task.hook}</p>
         <div className={styles.photoGrid}>
           {draft.photos.map((photo, i) => <div className={styles.photoPreview} key={photo.id}><img src={photo.preview} alt={`待提交照片 ${i + 1}`} /><button type="button" className={styles.removePhoto} disabled={Boolean(action.busy)} aria-label={`移除照片 ${i + 1}`} onClick={() => removePhoto(photo)}><X size={16} /></button>{photo.uploading && <span className={styles.uploadState}>上传中…</span>}{photo.error && <button type="button" className={styles.uploadRetry} onClick={() => void upload(photo, selected)} title={photo.error}>重试上传</button>}</div>)}
           {draft.photos.length < LIMITS.imagesPerCheckIn && <button type="button" className={styles.addPhoto} disabled={Boolean(action.busy)} onClick={() => input.current?.click()}><Camera size={25} /><span>{draft.photos.length ? '再添一张' : '拍一张'}</span></button>}
         </div>
         <input ref={input} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="选择打卡照片" tabIndex={-1} onChange={event => { choosePhotos(event.target.files); event.target.value = ''; }} />
         {draft.photos.some(photo => photo.error) && <p className={styles.inlineError} role="alert">{draft.photos.find(photo => photo.error)?.error}</p>}
-        <textarea id="checkin-note" className={styles.noteInput} aria-label="留下此刻" value={draft.note} maxLength={LIMITS.noteLength} placeholder={step?.icebreakerPrompt || task.icebreakerPrompt || '此刻有什么想留下的？'} disabled={Boolean(action.busy)} onChange={event => { changeDraft(selected, old => ({ ...old, note: event.target.value })); setSynced(false); }} rows={3} />
+        <textarea id="checkin-note" className={styles.noteInput} aria-label="留下此刻" value={draft.note} maxLength={LIMITS.noteLength} placeholder="写点什么…" disabled={Boolean(action.busy)} onChange={event => { changeDraft(selected, old => ({ ...old, note: event.target.value })); setSynced(false); }} rows={3} />
         {draft.note.length > 200 && <p className={styles.noteCount}>{draft.note.length}/{LIMITS.noteLength}</p>}
         <InlineError>{validation ?? action.error}</InlineError>
         {synced && <p className={styles.synced} role="status"><Check size={15} />已同步到聊天室<Link to={routes.room(room.id)}>去看看 ›</Link></p>}

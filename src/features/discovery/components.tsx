@@ -15,8 +15,8 @@ export function InlineError({ error, retry, busy = false }: { error: unknown; re
 
 export function TaskMeta({ task }: { task: Task }) {
   const PlaceIcon = task.type === 'anywhere' ? Earth : task.type === 'route' ? Route : MapPin;
-  const location = `${task.title} ${task.district ?? ''} ${task.steps[0]?.name ?? ''}`;
-  const place = task.type === 'anywhere' ? '不限地点' : ['武康路', '思南公馆', '苏州河', '安福路', '西岸'].find(name => location.includes(name === '武康路' ? '武康' : name === '思南公馆' ? '思南' : name)) ?? task.steps[0]?.name.slice(0, 5) ?? '单地标';
+  const location = `${task.title} ${task.district ?? ''} ${task.steps.map(step => step.name).join(' ')}`;
+  const place = task.type === 'anywhere' ? '不限地点' : ['武康路', '思南公馆', '苏州河', '安福路', '西岸'].find(name => location.includes(name === '武康路' ? '武康' : name === '思南公馆' ? '思南' : name === '苏州河' ? '苏州' : name)) ?? task.steps[0]?.name.slice(0, 5) ?? '单地标';
   const [min, max] = task.capacityRange;
   const people = min === max ? `${max}` : `${min}–${max}`;
   return <div className={styles.taskMeta} aria-label="任务信息">

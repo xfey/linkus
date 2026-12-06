@@ -109,8 +109,8 @@ export function CreateTaskSheet({ open }: { open: boolean }) {
     <form className={styles.form} onSubmit={event => { void submit(event); }}>
 
       <div className={styles.basics}>
-        <input aria-label="任务名" placeholder="给玩法起个名字" value={title} maxLength={24} required disabled={busy} onChange={event => setTitle(event.target.value)} />
-        <textarea aria-label="玩法描述" placeholder="想一起做点什么？" value={description} maxLength={160} rows={2} required disabled={busy} onChange={event => setDescription(event.target.value)} />
+        <input aria-label="任务名" placeholder="玩法名称" value={title} maxLength={24} required disabled={busy} onChange={event => setTitle(event.target.value)} />
+        <textarea aria-label="玩法描述" placeholder="简短说明" value={description} maxLength={160} rows={2} required disabled={busy} onChange={event => setDescription(event.target.value)} />
         <div className={styles.coverRow}>
           {cover && <img src={cover} alt="玩法封面" />}
           <button type="button" className={styles.coverButton} disabled={busy || uploading} onClick={() => fileInput.current?.click()}><ImagePlus size={17} />{uploading ? '封面上传中…' : cover ? '换张封面' : '封面（选填）'}</button>
@@ -128,7 +128,7 @@ export function CreateTaskSheet({ open }: { open: boolean }) {
         <label className={sheet.capacityField}><span className="sr-only">人数上限</span><select value={capacity} disabled={busy} onChange={event => setCapacity(Number(event.target.value))}>{[2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n}人上限</option>)}</select><ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" /></label>
       </div>
       {error && <p className={styles.error} role="alert">{error}</p>}
-      <PillButton type="submit" busy={pending} disabled={busy || uploading || !catalog.data}>发布并开第一间房</PillButton>
+      <PillButton type="submit" busy={pending} disabled={busy || uploading || !catalog.data}>发布玩法</PillButton>
     </form>
   </BottomSheet>;
 }

@@ -9,7 +9,7 @@ import sharp from 'sharp';
 import type { ApiFailure, ApiSuccess, CatalogDTO, CreateTaskRequest, CreateTaskResultDTO, CheckInResultDTO, CompleteResultDTO, FeedDTO, MemoryResultDTO, Page, RoomDetailDTO, RoomSummaryDTO, SessionDTO, Task, TaskListDTO, TicketCard, TicketSummaryDTO, UploadedImageDTO, User, UserProfileDTO } from '../shared/contracts';
 import { INTEREST_IDS, LIMITS } from '../shared/contracts';
 import { createApiRouter } from './index';
-import { DAY, iso } from './db';
+import { DAY, insertFeed, iso } from './db';
 import { closeStores, getStore } from './store';
 
 let root: string;
@@ -113,7 +113,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     const headers = { 'Idempotency-Key': 'publish-route' };
     const result = await client.call<CreateTaskResultDTO>('POST', '/tasks', input, headers);
     expect(result.status).toBe(201);
-    expect(result.data.task).toMatchObject({ title: '沿河找三种光', hook: '一起拍下沿途最喜欢的光。', tags: ['walk', 'photo'], durationMin: 60, capacityRange: [2, 3], coverImage: cover, district: '虹口 / 静安' });
+    expect(result.data.task).toMatchObject({ title: '沿河找三种光', hook: '一起拍下沿途最喜欢的光。', tags: ['walk', 'photo'], durationMin: 60, capacityRange: [2, 3], coverImage: cover, district: '虹口 / 静安', icebreakerPrompt: '', submissionPrompt: '' });
     expect(result.data.task.steps.map(step => step.coordinate)).toEqual(input.steps.map(step => step.coordinate));
     const detail = (await client.call<RoomDetailDTO>('GET', `/rooms/${result.data.room.id}`)).data;
     expect(detail.task).toEqual(result.data.task);
@@ -182,6 +182,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
       const tickets = (await client.call<Page<TicketSummaryDTO>>('GET', `/tasks/${task.id}/tickets`)).data;
       for (const ticket of tickets.items) {
         const full = (await client.call<TicketCard>('GET', `/tickets/${ticket.roomId}`)).data;
+        expect(full.aiMemoryTitle).toBe('');
         expect(full.completedMembers.length).toBeGreaterThanOrEqual(2);
         expect(full.timelineCheckIns.length).toBeGreaterThanOrEqual(2);
         expect(full.timelineCheckIns.every(item => full.completedMembers.some(member => member.user.id === item.userId))).toBe(true);
@@ -262,6 +263,51 @@ describe('Track A core rules over real HTTP and SQLite', () => {
       expect(getStore().ticket('memory-sinan').timelineCheckIns).toHaveLength(3);
       expect(getStore().db.pragma('foreign_key_check')).toEqual([]);
       expect((await fetch(`${origin}${image.url}`)).status).toBe(200);
+    }
+  });
+
+  it('migrates visual clarity once while preserving real participation, uploads and replay records', async () => {
+    const client = new Client(); await client.onboard();
+    const photo = (await client.image(await png(), 'visual-photo')).data.url;
+    const published = (await client.call<CreateTaskResultDTO>('POST', '/tasks', {
+      title: '我自己的玩法', description: '自己写的说明', type: 'anywhere', tags: ['photo'], district: null,
+      capacity: 3, startTime: iso(Date.now() + DAY), steps: [],
+    }, { 'Idempotency-Key': 'visual-task' })).data;
+    const completed = (await client.call<CompleteResultDTO>('POST', `/rooms/${published.room.id}/complete`, {
+      checkIn: check('用户自己的记录', [photo], null),
+    }, { 'Idempotency-Key': 'visual-complete' })).data;
+    expect(completed.ticket.aiMemoryTitle).toBe('');
+    const store = getStore();
+    const expectedTitles = {
+      'wukang-perspectives': '武康大楼换机位', 'sinan-clue': '不为人知的角落', 'wukang-leaves': '凑齐五色落叶',
+      'suzhou-postcard': '三张照片组成明信片', 'anfu-gems': '安利一家宝藏小店', 'westbund-outdoor': '西岸轻户外漫步',
+      'new-year-eve': '跨年 · 天涯共此时', 'city-wish': '完成一个上海心愿', 'weekly-book': '挑一本这周的书',
+    };
+    store.db.prepare("DELETE FROM metadata WHERE key = 'seed:visual-clarity:v5'").run();
+    for (const id of Object.keys(expectedTitles)) store.db.prepare("UPDATE tasks SET data = json_set(data, '$.title', '旧版长标题') WHERE id = ?").run(id);
+    store.db.prepare("UPDATE ticket_memories SET title = '旧版种子抒情句' WHERE roomId IN ('memory-sunset-1','memory-sinan')").run();
+    const seededAt = store.one<{ value: string }>("SELECT value FROM metadata WHERE key = 'seed:v1'")!.value;
+    const canned = '收到！已经开始期待今天的小发现了。';
+    for (const [id, createdAt] of [['old-seeded-reply', iso(Date.parse(seededAt) - 60_000)], ['real-later-reply', iso()]] as const) {
+      insertFeed(store.db, { id, kind: 'text', roomId: 'room-suzhou-now', userId: 'demo-chen', content: canned, images: [], stepIndex: null, createdAt });
+    }
+    const snapshot = () => ['users', 'rooms', 'room_members', 'check_ins', 'uploads', 'idempotency'].map(table => getStore().all(`SELECT * FROM ${table} ORDER BY rowid`));
+    const before = snapshot();
+    let migrated: unknown;
+    for (let restart = 0; restart < 2; restart++) {
+      await stop(http); closeStores(); await serve();
+      const current = getStore();
+      for (const [id, title] of Object.entries(expectedTitles)) expect(current.task(id).title).toBe(title);
+      for (const id of ['memory-sunset-1', 'memory-sinan']) expect(current.ticket(id).aiMemoryTitle).toBe('');
+      expect(snapshot()).toEqual(before);
+      expect(current.task(published.task.id)).toEqual(published.task);
+      expect(current.ticket(published.room.id)).toEqual(completed.ticket);
+      expect(current.one("SELECT 1 FROM feed WHERE id = 'old-seeded-reply'")).toBeUndefined();
+      expect(current.one("SELECT content FROM feed WHERE id = 'real-later-reply'")).toEqual({ content: canned });
+      expect((await fetch(`${origin}${photo}`)).status).toBe(200);
+      const memories = current.all('SELECT * FROM ticket_memories ORDER BY roomId');
+      if (restart === 0) migrated = memories; else expect(memories).toEqual(migrated);
+      expect(current.db.pragma('foreign_key_check')).toEqual([]);
     }
   });
 
@@ -440,7 +486,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect(done.data.ticket.completedMembers.map(member => member.user.id)).toEqual([firstUser.id]);
     expect(done.data.ticket.timelineCheckIns).toHaveLength(1);
     expect(done.data.ticket.heroImage).toBe(done.data.ticket.task.coverImage);
-    expect(done.data.ticket).toMatchObject({ memorySource: 'local', memoryStatus: 'ready' });
+    expect(done.data.ticket).toMatchObject({ aiMemoryTitle: '', memorySource: 'local', memoryStatus: 'ready' });
     expect((await a.call('POST', `/rooms/${room.id}/check-ins`, check())).error.code).toBe('ALREADY_COMPLETED');
     expect((await a.call('POST', `/rooms/${room.id}/messages`, { content: '已经收好啦' })).status).toBe(201);
     await a.call('POST', `/rooms/${room.id}/leave`, {});
@@ -534,7 +580,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     const a = new Client(), b = new Client(); await a.onboard(); await b.onboard();
     const { room } = await a.room(); await b.call('POST', `/rooms/${room.id}/join`, {});
     const done = await a.call<CompleteResultDTO>('POST', `/rooms/${room.id}/complete`, { checkIn: check() });
-    expect(done.data.ticket).toMatchObject({ memorySource: 'local', memoryStatus: 'ready' });
+    expect(done.data.ticket).toMatchObject({ aiMemoryTitle: '', memorySource: 'local', memoryStatus: 'ready' });
     expect(getStore().memory(room.id).status).toBe('pending');
     await settled(room.id);
     expect(getStore().memory(room.id).source).toBe('local');

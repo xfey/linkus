@@ -10,8 +10,6 @@
   --color-muted: #a59f95;
   --color-pine: #2e6f56;
   --color-pine-hover: #265e48;
-  --color-pine-start: #367e62;
-  --color-pine-end: #2b6950;
   --color-pine-soft: #e7f2ec;
   --color-pine-soft-hover: #d8ebe1;
   --color-pine-ink: #215843;
@@ -27,17 +25,15 @@
   --color-map-halo: rgb(200 109 70 / 22%);
   --color-focus-halo: rgb(46 111 86 / 10%);
   --color-scrim: rgb(35 33 30 / 20%);
-  --color-on-image: rgb(255 255 255 / 87%);
-  --color-cover-shade: linear-gradient(transparent, rgb(35 33 30 / 12%) 38%, rgb(35 33 30 / 72%));
   --color-glass: rgb(255 253 249 / 76%);
   --color-glass-opaque: #fffdf9;
+  --color-filter-panel: rgba(255, 253, 249, 0.95);
   --color-glass-edge: rgb(255 255 255 / 88%);
   --color-glass-bottom: rgb(255 255 255 / 25%);
   --color-glass-sheen: linear-gradient(155deg, rgb(255 253 249 / 28%), transparent 38%, transparent 72%, rgb(255 253 249 / 16%));
   --color-glass-selected: rgb(231 242 236 / 68%);
-  --color-primary-sheen: linear-gradient(180deg, var(--color-pine-start) 0%, var(--color-pine-end) 100%);
   --shadow-ink-rgb: 35 33 30;
-  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 22%), 0 6px 16px rgb(46 111 86 / 20%);
+  --shadow-primary: 0 2px 6px rgb(46 111 86 / 10%);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -65,7 +61,7 @@
   --glass-blur: 24px;
   --glass-saturation: 1.55;
   --shadow-glass: 0 8px 28px rgb(var(--shadow-ink-rgb) / 7%), 0 2px 6px rgb(var(--shadow-ink-rgb) / 3%);
-  --shadow-card: 0 6px 22px rgb(var(--shadow-ink-rgb) / 4%);
+  --shadow-card: 0 2px 8px rgb(var(--shadow-ink-rgb) / 3%);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --phone-width: 430px;

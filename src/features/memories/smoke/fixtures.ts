@@ -24,7 +24,7 @@ export const ticket: TicketCard = {
   roomId: 'river-room',
   task: { id: 'river-task', title: '苏州河傍晚追落日 3 站', type: 'route', tags: ['walk', 'photo'], district: '虹口 · 北苏州路', coverImage: photo },
   heroImage: photo,
-  aiMemoryTitle: '晚霞落在外白渡桥的第七分钟', memorySource: 'local', memoryStatus: 'pending',
+  aiMemoryTitle: '', memorySource: 'local', memoryStatus: 'pending',
   completedAt: '2026-12-06T10:20:00Z', updatedAt: '2026-12-06T10:20:00Z',
   completedMembers: [{ user: me, completedAt: '2026-12-06T10:20:00Z' }, { user: friend, completedAt: '2026-12-06T10:21:00Z' }],
   // Deliberately unordered: the detail page must use createdAt/id, not API array order.

@@ -13,7 +13,7 @@
 | 存储 | better-sqlite3 12，SQLite WAL + 外键 + 短事务；不用 ORM/Redis/外部数据库。`.data/linkus.sqlite` 与 `.data/uploads/` 跨重启保留，迁移/种子均由 A 管理。 |
 | 图片 | Multer 2 限流式接收 + Sharp 0.35 解码校验、纠正朝向、缩边并移除 EXIF；真实文件落盘，返回 `/uploads/<随机名>.webp`，不保存 base64 或临时 blob URL。 |
 | 地图 | 共享 `ShanghaiMapView` 使用 Leaflet + Carto Positron @2x（失败回退标准 OSM）。组队预览、打卡切站、发布 draggable 标记共用同一地图与 WGS84 坐标；无地图 Key、外部地理编码或定位拦截。 |
-| AI | A 在服务端用原生 fetch 对接兼容 Chat Completions 的可选接口；立即生成本地短语，后台最多 2.5s 润色。无 Key、断网、超时或无效结果均保留本地短语。**离线降级指 AI 无外网，不承诺整站离线写入。** |
+| AI | A 在服务端用原生 fetch 对接兼容 Chat Completions 的可选接口；立即返回空记忆短句，后台最多 2.5s 润色。无 Key、断网、超时或无效结果不生成本地文案。**离线降级指 AI 无外网，不承诺整站离线写入。** |
 | 验证 | tsc、依赖边界检查、Vitest（契约/传输）、Playwright（Chromium + WebKit 的移动视口及桌面布局）。 |
 
 不用 Next.js/服务端组件来增加前后端耦合；不用 WebSocket 重型 IM。聊天室在可见且在线时每 3s 拉增量、后台暂停，回到前台立即补拉；变更后主动失效缓存。Vite 构建产物与业务数据分目录，重建不会抹除数据。
@@ -112,7 +112,7 @@ npm run build
 2. 退出后保留轻系统消息。房主退出则交给最早仍在房的成员（joinedAt/id 排序）；无人剩余立即 closed，hostUserId=null。关闭房间可读，不可加入、聊天、打卡或提交。
 3. `complete` 在**同一事务**中可选地新增本次打卡、更新成员、设置首人完成时间、写完成播报。首人 `autoCloseAt = firstCompletedAt + 24h`；后续提交不重置它。已完成者重试直接返回现有结果，不重复写播报。
 4. 关闭扫尾：启动恢复扫描 + 每分钟定时扫描 + 每次读写前检查当前到期状态，解决停机错过计时、事件循环延迟及临界并发。查询/写入使用服务端时间，不信客户端。禁止仅设置一次内存 setTimeout。
-5. 首人完成立即生成本地短语并返回。可选 AI 在事务之外异步更新，按票根 updatedAt/revision 检查避免旧 AI 覆盖新成员成果。只接收长度合适的纯文本结果；失败保持 local/ready。无需消息队列或外部服务。
+5. 首人完成立即以空记忆短句返回票根。可选 AI 在事务之外异步更新，按票根 updatedAt/revision 检查避免旧 AI 覆盖新成员成果。只接收长度合适的纯文本结果；失败保持 local/ready。无需消息队列或外部服务。
 6. 推荐冻结为：`3 × 兴趣交集数 + Σ 每个任务标签最近20次个人完成记录出现次数 × 1（单标签上限5）`；同分优先有可加入房间，再按 task.id。票根按房间计数，个人历史按本人完成房间去重。
 
 ## 5. REST v1（完整对应 api.ts 与 API Client）
@@ -158,7 +158,7 @@ npm run build
 
 - CreateSessionRequest=`{nickname,avatar,interestTags}`：昵称 trim 后 1–16 字，头像用 catalog 中的本地路径，兴趣去重后 2–4。UpdateProfileRequest 是非空的部分字段对象。
 - CreateTaskRequest=`{title,description,type,tags,district,coverImage?,steps,durationMin?,capacity,startTime,meetupNote?}`：严格 Zod 对象（包括嵌套站点和坐标）；标题 trim 后 1–24 字，描述 1–160 字，兴趣去重后 1–3 个合法标签。district 为 string/null，不限地点必须 null；其他形态传 null 时以首站匹配最近上海片区。单地标恰好 1 站，路线 2–4 站，不限地点空数组；站名 1–24 字、WGS84 有限坐标、站点提示可选最多 160 字。capacity 为 2–6 整数，任务人数范围 `[2,capacity]`。startTime 为有效 ISO，事务内按服务端当前时间拒绝过去时间；备注最多 120 字。可选时长为 1–1440 整数分钟，默认单地标45/路线60/不限地点30。
-- 任务封面可省略，默认分别为 `/seed/wukang_perspectives.webp`、`/seed/suzhou_postcard.webp`、`/seed/night_city.webp`；指定封面须是真实存在的本地 `/seed/*.webp` 或本人已上传的 `/uploads/*.webp`，沿用真实上传处理管线。描述映射为 hook 与默认节点提示；破冰用简短自然提问，提交提示为「拍一张，或留一句今天的小发现」，避免让用户重复填写文案。
+- 任务封面可省略，默认分别为 `/seed/wukang_perspectives.webp`、`/seed/suzhou_postcard.webp`、`/seed/night_city.webp`；指定封面须是真实存在的本地 `/seed/*.webp` 或本人已上传的 `/uploads/*.webp`，沿用真实上传处理管线。描述映射为 hook 与默认节点提示；默认破冰与提交提示均为空串，不自动补写文案。
 - `POST /tasks` 是第 27 个接口。`write()` 的单个 SQLite immediate 短事务内依次写入 Task、首间公开 Room、当前用户 host 成员、joined 系统消息与幂等响应；任一失败整体回滚。直接复用 Rooms.create 的时间/容量检查，无事务内上传或 AI。返回 `{task:Task,room:Room}`，成功失效发起时 identity scope 缓存，关闭抽屉并跳 `routes.room(room.id)`；同键重试在时间重新校验前回放原始 201，payload 改变返回 409。
 - CreateRoomRequest=`{taskId,startTime,capacity,meetupNote?}`：备注最多 120 字。开始时间必须有效，创建时不得早于服务端当前时间；预置历史房不走该公开写入口。
 - CheckInRequest=`{stepIndex:number|null,images:string[],note:string}`：最多 4 张本地图片、短句最多 300 字、图片或文字至少有一项。A 另校验 step 属于本任务、图片确实存在且可由当前用户引用。完整提交可为 `{}`（利用已有打卡），或 `{checkIn:...}` 原子保存当前编辑内容并完成，不要求前端先发两次请求。
@@ -205,7 +205,7 @@ Motion 参数统一 `ui/motion.ts` 的 press/selection/sheet/page；遵循 prefe
 
 App Shell 手机满屏安全区，桌面在中性画布内居中430px、最大高932px，使用单一内部滚动区域；通过 visualViewport 适配 iOS/微信软键盘，缩放时保留浏览器放大行为。主内容为 Tab 留出 `--tab-clearance`；不要给业务页重复留两份底边，也不要用全浏览器 fixed 让浮层脱离手机视口。
 
-8 条红线逐项保留：玻璃仅控制层；无多色渐变/霓虹（主 CTA 仅允许规范内松绿微光泽）；封面不堆标签；卡底条不挤按钮；创建不做巨型通栏；足迹抽屉不放转化；不显示结束时间/倒计时；无说教文案/弹窗轰炸。详情「我也想玩」仅在具体票根时间线的 footprints/profile 来源出现，调用 openSquad；主体页、足迹抽屉都不加它。
+8 条红线逐项保留：玻璃仅控制层；无多色渐变/霓虹（主 CTA 为纯平面松绿）；封面不堆标签；卡底条不挤按钮；创建不做巨型通栏；足迹抽屉不放转化；不显示结束时间/倒计时；无说教文案/弹窗轰炸。详情「我也想玩」仅在具体票根时间线的 footprints/profile 来源出现，调用 openSquad；主体页、足迹抽屉都不加它。
 
 ### 阶段 3 交互选点与视觉减法（历史；地图与底条已由阶段 4 替代）
 
@@ -265,7 +265,7 @@ curl http://localhost:3000/api/health
 
 `ShanghaiMapView` 直接管理 Leaflet 实例，卸载时移除地图 / ResizeObserver / 定时器；自定义 DivIcon、松绿折线、只读 148px 预览与两种交互态共享样式。Carto Positron 的 512px @2x 瓦片以 256px CSS 大小显示，网络失败、首次加载超时或收到非 512px 的 @2x 占位图时回退 `tile.openstreetmap.org`；主源失效后 5 分钟内复用 OSM，避免每次开图重复请求无效瓦片。不预取、批量下载或持久化第三方瓦片；版权为 OpenStreetMap contributors / CARTO。标记使用 DOM 属性写入地名，避免把用户输入拼进 HTML。鼠标、触屏由 Leaflet dragging 处理；键盘箭头也可微调，手动编辑的名称保持不变。
 
-发布形态分段通过 BottomSheet.fixedTop 放在滚动区外。打卡页面变为地图 / 站点胶囊 / 单一创作区；非最后一站主按钮发到聊天室，最后一站主按钮完成并生成票根，无独立结算次入口；时间线每条打卡独立头像节点，无站序与嵌套白框。聊天按 5 分钟时间段和连续作者折叠重复元信息。发现卡为 16:10，短钩子不截断，底条只显示小队数与短元信息，入口文案「参加」；任务足迹入口移到组队抽屉顶部。
+发布形态分段通过 BottomSheet.fixedTop 放在滚动区外。打卡页面变为地图 / 站点胶囊 / 单一创作区；非最后一站主按钮发到聊天室，最后一站主按钮完成并生成票根，无独立结算次入口；时间线每条打卡独立头像节点，无站序与嵌套白框。聊天按 5 分钟时间段和连续作者折叠重复元信息。发现卡为 16 / 9.2 纯净插画，图下白底标题不叠钩子，底条只显示小队数与短元信息，入口文案「参加」；任务足迹入口移到组队抽屉顶部。
 
 `seed:concise-copy:v3` 更新九个策展任务的短钩子与节点提示，保留用户创建任务。`seed:two-histories:v4` 仅移除具名且无用户参与的旧封闭种子房，保留苏州河三站各一图，新增思南三位队友各一图；用户创建房间、上传、成员、打卡与幂等记录保留。新库固定 9 任务、5 开放房、2 历史票根。5 张头像按指定拼图坐标提取、居中裁方，输出 320×320 / quality 84 / effort 6。10 张封面统一 960×720、WebP quality 82 / effort 6（Mitchell 缩放）；3 个旧别名同步，原始 PNG 忽略入库，统计见 05。
 
@@ -278,3 +278,5 @@ HTTP 入口 `createHttpApp` 设置 `app.set('trust proxy', 1)`；单层反代需
 阶段 4 初版导出 11 张截图至 `/home/ubuntu/.gemini/antigravity-cli/brain/e5e68faa-9132-48a8-a1c6-7b82bd506ec2/scratch/stage4-screenshots/`。10 张封面合计 783.6 KiB，5 张头像合计 71.4 KiB，原始 PNG 未入 Git。
 
 配色升级实测（2026-12-06）：暖亚麻、实色松绿主 CTA、柔雾松绿二级操作与选中态均通过共享 Token 实现，`PillButton` 增加 `tinted`；地图路线 / 标记也读取同一色板，保留已定稿的低饱和底图。`typecheck`、`check:boundaries`、27/27 单测及加锁生产构建通过。单服务 `PORT=3202 LINKUS_DATA_DIR=/tmp/linkus-stage4-e2e` 与单 Chromium 完成真实后端闭环及 23 项默认 / 按压配色断言，console / page / HTTP 错误为 0。最新 14 张截图覆盖并扩充上述目录，附 `verification.json` 和复验脚本；03 是原 390×844 视口逐屏拼接的九任务长图，11 为 1280×860 桌面预览，12–14 补充个人档案、筛选与发布表单。服务和浏览器通过 finally / trap 清理。
+
+视觉校准 v5：`seed:visual-clarity:v5` 仅刷新九个预置任务标题、清空两张种子票根短句、精确清理初次种子时间之前的已知暖场套话。`ticket_memories.title TEXT NOT NULL` 和契约 `aiMemoryTitle: string` 均允许空字符串，无须数据库结构迁移。未配置外部 AI 时直接返回空串；详见 02 的本轮定稿。

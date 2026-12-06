@@ -7,7 +7,7 @@ import type { InterestTag } from '../../../shared/contracts';
 import { LIMITS } from '../../../shared/contracts';
 import { useSession } from '../../shared/session/SessionProvider';
 import { routes } from '../../shared/navigation/routes';
-import { Avatar, LiquidGlass, PillButton, springs } from '../../shared/ui';
+import { Avatar, BrandMark, LiquidGlass, PillButton, springs } from '../../shared/ui';
 import { InlineError, interestIcons } from './components';
 import { useCatalog } from './discovery-data';
 import styles from './onboarding.module.css';
@@ -48,6 +48,7 @@ export function OnboardingPage() {
 
   return <section className={styles.page}>
     <header className={styles.heading}>
+      <div className={styles.brand}><BrandMark size={28} /><span>LinkUs</span></div>
       <h1>最近想怎么逛上海？</h1>
       <p aria-live="polite">挑 2–4 个喜欢的节奏</p>
     </header>
@@ -63,7 +64,7 @@ export function OnboardingPage() {
           aria-label={interest.label} aria-pressed={selected} disabled={busy || (!selected && tags.length === 4)}
           whileTap={reduce ? undefined : { scale: .97 }} transition={springs.selection}
           onClick={() => setTags(current => selected ? current.filter(id => id !== interest.id) : [...current, interest.id])}>
-          <span className={styles.interestIcon}><Icon size={21} aria-hidden="true" /></span>
+          <span className={styles.interestIcon}><Icon size={20} aria-hidden="true" /></span>
           {selected && <motion.span className={styles.check} initial={reduce ? false : { scale: .5 }} animate={{ scale: 1 }} transition={springs.selection}><Check size={10} aria-hidden="true" /></motion.span>}
           <span className={styles.interestWords}><strong>{interest.label}</strong></span>
         </motion.button>;

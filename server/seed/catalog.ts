@@ -23,7 +23,7 @@ export const catalog: CatalogDTO = {
 /** WGS84 landmark/streetside points; source notes live in docs/04-tech-architecture.md. */
 export const tasks: Task[] = [
   {
-    id: 'wukang-perspectives', title: '武康大楼 · 交换你的秘密机位', type: 'landmark',
+    id: 'wukang-perspectives', title: '武康大楼换机位', type: 'landmark',
     tags: ['photo', 'walk', 'shops'], district: '徐汇 · 武康大楼街角', durationMin: 45, capacityRange: [2, 4],
     coverImage: '/seed/wukang_perspectives.webp', suggestedStartLabel: '午后树影正好时',
     hook: '换个角度拍武康大楼，交换秘密机位',
@@ -33,7 +33,7 @@ export const tasks: Task[] = [
       prompt: '拍下秘密机位，再带队友来看看。', icebreakerPrompt: '同一栋楼，你最先注意到了什么？' }],
   },
   {
-    id: 'sinan-clue', title: '思南老洋房 · 找一个隐蔽小细节', type: 'landmark',
+    id: 'sinan-clue', title: '不为人知的角落', type: 'landmark',
     tags: ['walk', 'photo', 'nature'], district: '黄浦 · 思南公馆老洋房街区', durationMin: 50, capacityRange: [2, 4],
     coverImage: '/seed/sinan_clue.webp', suggestedStartLabel: '午后慢慢找',
     hook: '藏起老洋房的细节，留条线索给队友',
@@ -43,7 +43,7 @@ export const tasks: Task[] = [
       prompt: '拍下一个小细节，给队友留条线索。', icebreakerPrompt: '你会用哪三个词，让别人找到这个角落？' }],
   },
   {
-    id: 'wukang-leaves', title: '武康路 · 凑齐 5 种颜色的落叶', type: 'landmark',
+    id: 'wukang-leaves', title: '凑齐五色落叶', type: 'landmark',
     tags: ['nature', 'walk', 'photo'], district: '徐汇 · 武康路沿线', durationMin: 45, capacityRange: [2, 4],
     coverImage: '/seed/five_leaves.webp', suggestedStartLabel: '午后 14:00',
     hook: '沿梧桐小路捡落叶，拼出五色的秋天',
@@ -53,7 +53,7 @@ export const tasks: Task[] = [
       prompt: '凑齐五种颜色的落叶，拼张色卡。', icebreakerPrompt: '先认领一个颜色吧，谁来找最难的那片？' }],
   },
   {
-    id: 'suzhou-postcard', title: '苏州河 · 盲抽风格拍明信片', type: 'route',
+    id: 'suzhou-postcard', title: '三张照片组成明信片', type: 'route',
     tags: ['photo', 'walk', 'coffee'], district: '虹口 / 静安 · 北苏州路沿线', durationMin: 75, capacityRange: [2, 4],
     coverImage: '/seed/suzhou_postcard.webp', suggestedStartLabel: '日落前一小时',
     hook: '盲抽一种拍照风格，沿河寄张明信片',
@@ -69,7 +69,7 @@ export const tasks: Task[] = [
     ],
   },
   {
-    id: 'anfu-gems', title: '安福路—乌中路 · 轮流安利一家宝藏小店', type: 'route',
+    id: 'anfu-gems', title: '安利一家宝藏小店', type: 'route',
     tags: ['shops', 'coffee', 'books'], district: '徐汇 · 安福路至乌鲁木齐中路', durationMin: 60, capacityRange: [2, 4],
     coverImage: '/seed/anfu_shops.webp', suggestedStartLabel: '周末午后',
     hook: '轮流带路逛小店，交换彼此的宝藏',
@@ -85,7 +85,7 @@ export const tasks: Task[] = [
     ],
   },
   {
-    id: 'westbund-outdoor', title: '西岸滨江 · 轻户外漫步 3 站', type: 'route',
+    id: 'westbund-outdoor', title: '西岸轻户外漫步', type: 'route',
     tags: ['breeze', 'nature', 'walk'], district: '徐汇滨江 · 西岸沿江公园带', durationMin: 70, capacityRange: [2, 4],
     coverImage: '/seed/westbund_outdoor.webp', suggestedStartLabel: '傍晚有风的时候',
     hook: '沿西岸走过三站，把心事交给江风',
@@ -101,7 +101,7 @@ export const tasks: Task[] = [
     ],
   },
   {
-    id: 'new-year-eve', title: '12 月 31 日跨年 · 天涯共此时', type: 'anywhere',
+    id: 'new-year-eve', title: '跨年 · 天涯共此时', type: 'anywhere',
     tags: ['night', 'photo', 'breeze'], district: null, durationMin: 60, capacityRange: [2, 6],
     coverImage: '/seed/new_year_eve.webp', suggestedStartLabel: '12 月 31 日 23:00 开始',
     hook: '拍下跨年这一刻，和远方一起迎新年',
@@ -109,7 +109,7 @@ export const tasks: Task[] = [
     submissionPrompt: '上传 1 张跨年夜眼前的画面，写一句留给新年的话。', steps: [],
   },
   {
-    id: 'city-wish', title: '你说我做 · 帮远方网友完成一个上海心愿', type: 'anywhere',
+    id: 'city-wish', title: '完成一个上海心愿', type: 'anywhere',
     tags: ['shops', 'walk', 'photo'], district: null, durationMin: 60, capacityRange: [2, 4],
     coverImage: '/seed/city_wish.webp', suggestedStartLabel: '本周末任意时段',
     hook: '替远方朋友走一趟，带回上海小心愿',
@@ -117,7 +117,7 @@ export const tasks: Task[] = [
     submissionPrompt: '上传 1 张替人实现心愿的实拍回执照，向许愿人回报一句结果。', steps: [],
   },
   {
-    id: 'weekly-book', title: '给陌生人挑一本这周想翻的书', type: 'anywhere',
+    id: 'weekly-book', title: '挑一本这周的书', type: 'anywhere',
     tags: ['books', 'night'], district: null, durationMin: 30, capacityRange: [2, 6],
     coverImage: '/seed/reading_desk.webp', suggestedStartLabel: '每周日晚 20:00',
     hook: '挑一本这周想翻的书，递给新朋友',

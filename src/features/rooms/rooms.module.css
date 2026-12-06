@@ -3,11 +3,11 @@
 .roomList { display: grid; gap: var(--space-4); }
 .roomCard { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); background: var(--color-surface); border-radius: var(--radius-card); box-shadow: var(--shadow-card); transition: transform .18s; }
 .roomCard:active { transform: scale(.985); }
-.roomThumbnail { width: 72px; height: 96px; flex: none; border-radius: 8px; object-fit: cover; background: var(--color-group); }
+.roomThumbnail { width: 72px; height: 72px; flex: none; border-radius: 14px; object-fit: cover; background: var(--color-group); }
 .roomWords { flex: 1; min-width: 0; }
-.roomWords h2 { font-size: var(--font-body); line-height: 1.45; margin-bottom: 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.roomMeta { font-size: var(--font-meta); color: var(--color-secondary); }
-.roomSummary { font-size: var(--font-meta); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--color-secondary); }
+.roomWords h2 { font-size: 16px; font-weight: var(--weight-semibold); line-height: 1.4; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roomMeta { font-size: 12px; color: var(--color-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roomSummary { font-size: 13px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--color-secondary); }
 .roomChevron { color: var(--color-secondary); flex: none; }
 .loading { display: grid; justify-items: center; gap: 16px; padding: 80px 24px; color: var(--color-secondary); font-size: var(--font-meta); }
 .loadingLine { display: block; width: 96px; height: 4px; border-radius: 4px; background: var(--color-line); }
@@ -16,7 +16,7 @@
 
 .chatPage { min-height: 100%; padding-bottom: calc(104px + var(--safe-bottom)); }
 .chatHeader { position: sticky; top: 0; z-index: calc(var(--z-controls) + 1); display: flex; align-items: center; gap: 0; padding: calc(var(--safe-top) + 8px) 8px 8px; height: calc(60px + var(--safe-top)); background: var(--color-canvas); }
-.chatHeader h1 { flex: 1; min-width: 0; margin-right: 12px; font-size: var(--font-body); line-height: 1.4; letter-spacing: -.2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chatHeader h1 { flex: 1; min-width: 0; margin-right: 12px; font-size: 17px; font-weight: var(--weight-semibold); line-height: 1.4; letter-spacing: -.2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .taskDock { position: sticky; top: calc(72px + var(--safe-top)); z-index: var(--z-controls); margin: 12px var(--page-inset) 24px; }
 .taskGlass { overflow: hidden; }
 .taskLink { display: flex; gap: var(--space-3); align-items: center; padding: 16px; min-height: 90px; }
@@ -73,7 +73,7 @@
 .composer input { border: 0; background: transparent; flex: 1; min-width: 0; width: 0; padding: 8px 0; min-height: 44px; font-size: 16px; }
 .cameraButton, .sendButton { border: 0; display: grid; place-items: center; border-radius: 50%; flex: none; width: 44px; height: 44px; }
 .cameraButton { background: var(--color-group); }
-.sendButton { background: var(--color-pine) var(--color-primary-sheen); color: var(--color-surface); box-shadow: var(--shadow-primary); }
+.sendButton { background: var(--color-pine); color: var(--color-surface); box-shadow: var(--shadow-primary); }
 .sendButton:disabled { background: var(--color-group); color: var(--color-muted); box-shadow: none; }
 .sendButton:active:not(:disabled) { background: var(--color-pine-hover); }
 @media (hover: hover) { .sendButton:hover:not(:disabled) { background: var(--color-pine-hover); } }
@@ -102,14 +102,15 @@
 .stationTabs button[aria-pressed='true']:active { background: var(--color-pine-hover); }
 @media (hover: hover) { .stationTabs button[aria-pressed='true']:hover { background: var(--color-pine-hover); } }
 .checkInCard { margin-top: 20px; }
-.creationPrompt { font-size: 14px; line-height: 1.6; color: var(--color-secondary); }
 .photoGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
 .photoGrid:has(> .addPhoto:only-child) { grid-template-columns: 1fr; }
 .photoGrid > .addPhoto:only-child { min-height: 120px; flex-direction: column; }
 .addPhoto { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; background: var(--color-group); border: 0; min-height: 120px; border-radius: 16px; color: var(--color-secondary); font-size: var(--font-meta); }
 .photoPreview { position: relative; border-radius: 16px; overflow: hidden; background: var(--color-group); min-height: 112px; }
 .photoPreview img { width: 100%; height: 132px; object-fit: cover; }
-.removePhoto { position: absolute; top: 0; right: 0; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: var(--color-surface); border-radius: 0 0 0 8px; }
+.removePhoto { position: absolute; top: 0; right: 0; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: transparent; border-radius: 50%; color: var(--color-ink); }
+.removePhoto::before { content: ''; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: var(--color-glass); }
+.removePhoto > svg { position: relative; }
 .uploadState, .uploadRetry { position: absolute; bottom: 0; left: 0; right: 0; font-size: var(--font-meta); text-align: center; background: var(--color-canvas); padding: 8px; color: var(--color-secondary); }
 .uploadRetry { border: 0; min-height: 44px; text-decoration: underline; }
 .noteCount { text-align: right; color: var(--color-muted); font-size: 11px; }
@@ -125,6 +126,5 @@
   .taskLink { padding: 12px; }
   .chatHeader h1 { margin-right: 4px; }
   .chatHeader { padding-left: 4px; padding-right: 4px; }
-  .roomThumbnail { width: 56px; }
   .roomCard { padding: 12px; }
 }

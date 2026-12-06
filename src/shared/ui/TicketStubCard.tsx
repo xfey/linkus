@@ -22,7 +22,7 @@ export function TicketStubCard({ ticket, onOpen, onUserClick, sharedTransition =
         <motion.img className={styles.ticketImage} src={ticket.heroImage} alt={task.title} loading="lazy" layoutId={sharedTransition ? heroIds.image(roomId) : undefined} />
         <div className={styles.ticketWords}>
           <motion.h3 layoutId={sharedTransition ? heroIds.title(roomId) : undefined}>{task.title}</motion.h3>
-          <p>{ticket.aiMemoryTitle}</p>
+          {ticket.aiMemoryTitle.trim() && ticket.aiMemoryTitle !== task.title && <p>{ticket.aiMemoryTitle}</p>}
         </div>
       </div>
       <div className={styles.ticketFooter}>

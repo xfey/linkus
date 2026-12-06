@@ -81,8 +81,8 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
   };
   const seedHistory = () => {
     const history: [string, string, number, string[], string][] = [
-      ['memory-sunset-1', 'suzhou-postcard', 9, ['chen', 'lin', 'aman'], '三张照片，拼成一张苏州河明信片'],
-      ['memory-sinan', 'sinan-clue', 3, ['lin', 'zhou', 'lu'], '循着线索，找到彼此眼里的小角落'],
+      ['memory-sunset-1', 'suzhou-postcard', 9, ['chen', 'lin', 'aman'], ''],
+      ['memory-sinan', 'sinan-clue', 3, ['lin', 'zhou', 'lu'], ''],
     ];
     for (const [id, taskId, days, members, title] of history) {
       if (db.prepare('SELECT 1 FROM rooms WHERE id = ?').get(id)) continue;
@@ -119,15 +119,12 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
       // Warm-up conversations are always in the past, even when the room starts tomorrow.
       db.prepare('UPDATE room_members SET joinedAt = ? WHERE roomId = ?').run(iso(now - 50 * 60_000), id);
       db.prepare('UPDATE feed SET createdAt = ? WHERE roomId = ?').run(iso(now - 50 * 60_000), id);
-      const warmup = taskId === 'suzhou-postcard' ? '我到桥边啦，盲抽到胶片暖橘，你们抽到什么？'
-        : taskId === 'city-wish' ? '我认领了替朋友看看那家老店，今天正好路过。你们想托我带回什么画面？'
-        : taskId === 'new-year-eve' ? '先约好跨年那晚见！我可能在窗边，你们会在哪里迎接新年？'
-        : '先在这里碰个头，慢慢来，不用赶。';
-      feed(id, `demo-${members[0]}`, now - 40 * 60_000, { kind: 'text', content: warmup });
-      if (members[1]) feed(id, `demo-${members[1]}`, now - 38 * 60_000, { kind: 'text', content: '收到！已经开始期待今天的小发现了。' });
+      const warmup = taskId === 'suzhou-postcard' ? '我到桥边啦。'
+        : taskId === 'city-wish' ? '今天正好路过那家老店。' : '';
+      if (warmup) feed(id, `demo-${members[0]}`, now - 40 * 60_000, { kind: 'text', content: warmup });
       if (minutes < 0) {
         checkIn(id, `demo-${members[0]}`, taskId, 0, now - 8 * 60_000);
-        feed(id, `demo-${members[1]}`, now - 5 * 60_000, { kind: 'text', content: taskId === 'suzhou-postcard' ? '暖橘这格好好看，我带着水面倒影这签，下一站一起走！' : '看到老店还在，好安心。我也去替你探探那家小书店。' });
+        feed(id, `demo-${members[1]}`, now - 5 * 60_000, { kind: 'text', content: taskId === 'suzhou-postcard' ? '下一站一起走！' : '我也去看看那家小书店。' });
       }
     }
     db.prepare("INSERT INTO metadata VALUES ('seed:v1',?)").run(iso(now));
@@ -201,5 +198,29 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
     }
     seedHistory();
     db.prepare("INSERT INTO metadata VALUES ('seed:two-histories:v4',?)").run(iso(now));
+  }).immediate();
+  db.transaction(() => {
+    if (db.prepare("SELECT 1 FROM metadata WHERE key = 'seed:visual-clarity:v5'").get()) return;
+    // Update only curated titles; retain all task details and user-created tasks.
+    for (const task of tasks) db.prepare("UPDATE tasks SET data = json_set(data, '$.title', ?) WHERE id = ?").run(task.title, task.id);
+    db.prepare(`UPDATE ticket_memories SET title = '', source = 'local', status = 'ready', revision = revision + 1
+      WHERE roomId IN ('memory-sunset-1','memory-sinan') AND title != ''`).run();
+    // Match only original seed messages, dated before initial seeding. Real messages,
+    // even those sent later using a seeded identity, remain untouched.
+    const formerMessages = [
+      '收到！已经开始期待今天的小发现了。',
+      '我到桥边啦，盲抽到胶片暖橘，你们抽到什么？',
+      '我认领了替朋友看看那家老店，今天正好路过。你们想托我带回什么画面？',
+      '先约好跨年那晚见！我可能在窗边，你们会在哪里迎接新年？',
+      '先在这里碰个头，慢慢来，不用赶。',
+      '暖橘这格好好看，我带着水面倒影这签，下一站一起走！',
+      '看到老店还在，好安心。我也去替你探探那家小书店。',
+    ];
+    const removeSeedMessage = db.prepare(`DELETE FROM feed WHERE kind = 'text' AND content = ?
+      AND roomId IN ('room-wukang-afternoon','room-wukang-tomorrow','room-suzhou-now','room-wish-now','room-new-year-eve')
+      AND userId IN ('demo-aman','demo-chen','demo-lin','demo-zhou','demo-lu')
+      AND createdAt < (SELECT value FROM metadata WHERE key = 'seed:v1')`);
+    for (const content of formerMessages) removeSeedMessage.run(content);
+    db.prepare("INSERT INTO metadata VALUES ('seed:visual-clarity:v5',?)").run(iso(now));
   }).immediate();
 }

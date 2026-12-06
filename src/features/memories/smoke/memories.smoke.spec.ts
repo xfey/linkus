@@ -56,20 +56,20 @@ test('Track D · settlement → timeline → profiles → settings', async ({ pa
 
   await test.step('1 · pending ticket appears before GET, completed companions only', async () => {
     await page.goto('/tickets/river-room/complete');
-    await page.getByRole('heading', { name: ticket.aiMemoryTitle }).waitFor();
+    await page.getByRole('heading', { name: ticket.task.title }).waitFor();
     await page.screenshot({ path: testInfo.outputPath('settlement.png') });
     expect({
-      instantMemory: await page.getByRole('heading', { name: ticket.aiMemoryTitle }).isVisible(),
+      instantTicket: await page.getByRole('heading', { name: ticket.task.title }).isVisible(),
       companions: await page.getByText('2 人同行').isVisible(),
       avatars: await page.getByRole('button', { name: /查看.*的档案/ }).count(),
       placeholders: await page.getByText(/小禾|未提交|等待队友/).count(),
       actionsFit: await page.getByRole('button', { name: '收进我的票根' }).evaluate(button => button.getBoundingClientRect().bottom <= innerHeight),
-    }).toEqual({ instantMemory: true, companions: true, avatars: 2, placeholders: 0, actionsFit: true });
+    }).toEqual({ instantTicket: true, companions: true, avatars: 2, placeholders: 0, actionsFit: true });
     releaseTicket();
   });
 
   await test.step('2 · Shanghai chronology, both authors, image grid and preview', async () => {
-    await page.getByRole('heading', { name: readyTicket.aiMemoryTitle }).waitFor();
+    await page.getByText(readyTicket.aiMemoryTitle, { exact: true }).waitFor();
     await page.getByRole('button', { name: '看时间线详情' }).click();
     await page.getByRole('list', { name: '同行打卡记录' }).waitFor();
     const captions = await page.getByRole('list', { name: '同行打卡记录' }).locator('article p').allTextContents();

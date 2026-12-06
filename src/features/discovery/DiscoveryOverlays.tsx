@@ -62,7 +62,7 @@ function RoomCard({ summary, pending, disabled, onJoin, onUser, error }: {
         <p className={styles.roomTime}><time dateTime={room.startTime}>{formatStartTime(room.startTime)}</time> 开始</p>
         <div className={styles.roomPeople}>
           <AvatarStack users={summary.members.map(member => member.user)} max={6} size={26} onUserClick={onUser} className={styles.roomAvatars} />
-          <span className={styles.seats}>{!full && !closed && <i aria-hidden="true" />}{full ? `${summary.memberCount}人` : `差 ${summary.seatsLeft} 人`}</span>
+          <span className={styles.seats}>{summary.memberCount}/{room.capacity} 人</span>
         </div>
       </div>
       <PillButton variant="tinted" size="small" busy={pending} disabled={disabled || (!present && (blocked || full || closed))} onClick={onJoin}>
@@ -215,8 +215,8 @@ function SquadSheet({ taskId, open }: { taskId: string; open: boolean }) {
             <PillButton variant="tinted" type="submit" size="small" busy={pending === 'create'} disabled={busy}>创建</PillButton>
           </div>
           {timeError && <p className={styles.fieldError} id={`time-error-${taskId}`} role="alert">{timeError}</p>}
-          <label className={styles.noteField}><span className="sr-only">碰头小提示（选填）</span>
-            <input name="meetupNote" value={meetupNote} disabled={busy} maxLength={120} placeholder="碰头小提示（选填）" onChange={event => setMeetupNote(event.target.value)} />
+          <label className={styles.noteField}><span className="sr-only">备注（选填）</span>
+            <input name="meetupNote" value={meetupNote} disabled={busy} maxLength={120} placeholder="备注（选填）" onChange={event => setMeetupNote(event.target.value)} />
           </label>
           {failure?.target === 'create' && <InlineError error={failure.error} />}
         </form>

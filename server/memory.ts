@@ -3,12 +3,8 @@ import { iso } from './db';
 import type { Store } from './store';
 
 export function refreshLocalMemory(store: Store, roomId: string) {
-  const room = store.room(roomId), task = store.task(room.taskId);
-  const note = store.one<{ note: string }>(`SELECT c.note FROM check_ins c JOIN room_members m ON m.roomId = c.roomId AND m.userId = c.userId
-    WHERE c.roomId = ? AND m.completedAt IS NOT NULL AND length(trim(c.note)) > 0 ORDER BY c.createdAt,c.id LIMIT 1`, roomId)?.note;
-  const clean = note?.replace(/[\r\n\t]+/g, ' ').replace(/[<>\x00-\x1f]/g, '').trim();
-  const title = clean && [...clean].length >= 4 ? [...clean].slice(0, 28).join('')
-    : task.type === 'anywhere' ? '隔着城市，也留下了同一个此刻' : `${task.district?.split(' · ')[0] ?? '上海'}的风里，收好今天的小发现`;
+  // Only an external model supplies a memory subtitle; notes stay in the timeline.
+  const title = '';
   const previous = store.one<{ updatedAt: string }>('SELECT updatedAt FROM ticket_memories WHERE roomId = ?', roomId);
   const time = iso(Math.max(Date.now(), previous ? Date.parse(previous.updatedAt) + 1 : 0));
   store.db.prepare(`INSERT INTO ticket_memories VALUES (?,?,'local','ready',1,?)

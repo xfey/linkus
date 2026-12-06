@@ -17,7 +17,6 @@ export function SettlementPage() {
   const reduce = useReducedMotion();
   const ticket = query.data;
   const members = ticket?.completedMembers.filter(member => member.completedAt).map(member => member.user) ?? [];
-  const label = ticket?.task.type === 'anywhere' ? '不限地点 · 共时完成' : ticket?.task.type === 'route' ? '上海 · 路线完成' : '上海 · 打卡完成';
   return <section className={styles.settlement} aria-label="完成票根">
     <div className={styles.closeRow}><button type="button" className={`icon-button ${styles.roundButton}`} aria-label="关闭结算" onClick={() => navigate(routes.me)}><X size={20} /></button></div>
     {!ticket ? query.isError ? <RequestError error={query.error} retry={() => { void query.refetch(); }} /> : <LoadingNote /> : <>
@@ -25,11 +24,10 @@ export function SettlementPage() {
         <article className={styles.heroTicket}>
           <div className={styles.heroPhoto}>
             <motion.img src={ticket.heroImage} alt={ticket.task.title} layoutId={heroIds.image(roomId)} transition={springs.page} />
-            <span className={styles.completionBadge}>{label}</span>
           </div>
           <div className={styles.heroWords}>
-            <h1 aria-live="polite">{ticket.aiMemoryTitle || '把这一刻，留在票根里'}</h1>
-            <motion.p layoutId={heroIds.title(roomId)} transition={springs.page}>{ticket.task.title}</motion.p>
+            <motion.h1 layoutId={heroIds.title(roomId)} transition={springs.page}>{ticket.task.title}</motion.h1>
+            {ticket.aiMemoryTitle.trim() && ticket.aiMemoryTitle !== ticket.task.title && <p aria-live="polite">{ticket.aiMemoryTitle}</p>}
           </div>
           <footer className={styles.heroFooter}>
             <div className={styles.heroMeta}><time dateTime={ticket.completedAt}>{formatDate(ticket.completedAt)}</time><p>{ticket.task.type === 'anywhere' ? '不限地点' : ticket.task.district ?? '上海'}</p></div>

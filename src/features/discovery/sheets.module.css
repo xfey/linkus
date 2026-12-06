@@ -1,9 +1,9 @@
-.taskPreview { margin: -4px 0 24px; }
+.taskPreview { margin: -4px 0 8px; }
 .taskPreview > p { color: var(--color-secondary); margin-top: 8px; font-size: 12px; }
-.roomSection + .roomSection { margin-top: 20px; }
+.roomSection + .roomSection { margin-top: 8px; }
 .sectionLabel { font-size: 12px; font-weight: 500; color: var(--color-secondary); margin-bottom: 8px; }
 .roomList { display: grid; gap: 12px; }
-.roomCard { min-width: 0; padding: 12px; background: var(--color-group); border: 1px solid var(--color-line); border-radius: var(--radius-sheet-child); }
+.roomCard { min-width: 0; padding: 4px 12px; background: var(--color-group); border: 1px solid var(--color-line); border-radius: var(--radius-sheet-child); }
 .actionRow { display: flex; align-items: center; gap: 12px; }
 .actionRow > button { flex: none; }
 .roomInfo { flex: 1; min-width: 0; }
@@ -12,7 +12,6 @@
 .roomAvatars { min-width: 0; flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; }
 .roomAvatars > button { flex: none; }
 .seats { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--color-secondary); font-size: 12px; white-space: nowrap; }
-.seats i { width: 4px; height: 4px; background: var(--color-pine); border-radius: 50%; }
 .meetupNote { color: var(--color-secondary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
 .createFields { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .timeField { position: relative; display: flex; align-items: center; height: 44px; min-width: 0; flex: 1; border: 1px solid var(--color-line); border-radius: var(--radius-pill); background: var(--color-surface); }
@@ -24,14 +23,14 @@
 .capacityField { position: relative; flex: none; }
 .capacityField > svg { position: absolute; right: 10px; top: 15px; color: var(--color-secondary); pointer-events: none; }
 .capacityField select { appearance: none; width: 86px; height: 44px; border: 1px solid var(--color-line); border-radius: var(--radius-pill); padding: 0 28px 0 10px; background: var(--color-surface); font-size: 12px; }
-.noteField { display: block; margin-top: 12px; }
-.noteField input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-surface); font-size: 12px; }
+.noteField { display: block; margin-top: 4px; }
+.noteField input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); font-size: 12px; }
 .fieldError { margin-top: 8px; color: var(--color-secondary); font-size: 12px; }
 .noRooms { padding: 12px; background: var(--color-group); border-radius: var(--radius-sheet-child); color: var(--color-secondary); font-size: 12px; }
 .noRooms > button { padding-inline: 0; margin-top: 4px; }
 .ticketList { display: grid; gap: 16px; }
 .more { display: flex; justify-content: center; margin-top: 12px; }
 @media (max-width: 359px) { .capacityField select { width: 82px; } .timeDisplay svg { display: none; } }
-.taskPreview > [data-testid="squad-map"] { margin-top: 12px; }
+.taskPreview > [data-testid="squad-map"] { margin-top: 8px; }
 .previewMeta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .previewMeta > button { border: 0; background: none; color: var(--color-secondary); font-size: 12px; min-height: 44px; padding: 0 4px 0 12px; }

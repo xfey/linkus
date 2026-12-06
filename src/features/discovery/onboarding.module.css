@@ -1,13 +1,14 @@
 .page { min-height: 100%; padding: calc(var(--safe-top) + 32px) var(--page-inset) 16px; display: flex; flex-direction: column; gap: 24px; }
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; color: var(--color-ink); font-size: 20px; font-weight: var(--weight-semibold); }
 .heading p { margin-top: 12px; font-size: var(--font-meta); color: var(--color-secondary); }
 .interests { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-bottom: 8px; }
-.interest { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-height: 96px; padding: 16px; border: 1.5px solid var(--color-line); background: var(--color-surface); color: var(--color-ink); transition: background .18s, color .18s, border-color .18s; border-radius: var(--radius-card); text-align: left; box-shadow: 0 2px 8px rgb(var(--shadow-ink-rgb) / 2%); }
+.interest { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-height: 96px; padding: 16px; border: 1.5px solid var(--color-line); background: var(--color-surface); color: var(--color-ink); transition: background .18s, color .18s, border-color .18s; border-radius: var(--radius-card); text-align: left; }
 .interest[aria-pressed='true'] { background: var(--color-interest-selected); color: var(--color-pine-ink); border-color: var(--color-pine); }
 .interest:disabled:not([aria-pressed='true']) { opacity: .48; }
-.interestIcon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--color-group); }
+.interestIcon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--color-group); }
 .interest[aria-pressed='true'] .interestIcon { background: var(--color-pine); color: var(--color-surface); }
 .interestWords { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
-.interestWords strong { font-size: 15px; font-weight: var(--weight-semibold); }
+.interestWords strong { font-size: 16px; font-weight: var(--weight-semibold); }
 .check { position: absolute; right: 12px; top: 12px; display: grid; place-items: center; width: 14px; height: 14px; background: var(--color-pine); color: var(--color-surface); border-radius: 50%; }
 .identityPosition { position: sticky; bottom: 16px; z-index: var(--z-controls); margin-top: auto; padding-top: 8px; }
 .identity { padding: 12px; }

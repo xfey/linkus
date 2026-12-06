@@ -20,7 +20,7 @@ export function createTask(store: Store, userId: string, input: z.output<typeof 
     district: input.type === 'anywhere' ? null : input.district ?? nearestShanghaiPlace(steps[0]!.coordinate).district,
     durationMin: input.durationMin ?? defaults.duration, capacityRange: [2, input.capacity] as [number, number],
     coverImage: input.coverImage ?? `/seed/${defaults.cover}.webp`, suggestedStartLabel: null,
-    icebreakerPrompt: '聊聊你为什么想来玩这个。', submissionPrompt: '拍一张，或留一句今天的小发现。',
+    icebreakerPrompt: '', submissionPrompt: '',
   };
   // The strict schema above guarantees these tuple lengths.
   const task: Task = input.type === 'anywhere' ? { ...base, type: 'anywhere', steps: [] }
