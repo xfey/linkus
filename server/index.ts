@@ -4,7 +4,7 @@ import type { ErrorRequestHandler, Request, Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import type { ApiFailure, ApiSuccess, OperationName, Room, User } from '../shared/contracts';
-import { checkInSchema, completeRoomSchema, createRoomSchema, createSessionSchema, endpoints, feedQuerySchema, LIMITS, pageQuerySchema, sendMessageSchema, switchIdentitySchema, taskQuerySchema, updateProfileSchema } from '../shared/contracts';
+import { checkInSchema, completeRoomSchema, createRoomSchema, createTaskSchema, createSessionSchema, endpoints, feedQuerySchema, LIMITS, pageQuerySchema, sendMessageSchema, switchIdentitySchema, taskQuerySchema, updateProfileSchema } from '../shared/contracts';
 import { canonical } from './cursors';
 import { DAY, iso } from './db';
 import { Discovery } from './discovery';
@@ -12,6 +12,7 @@ import { ApiError, fail } from './errors';
 import { prepareImage } from './images';
 import { Memories } from './memory';
 import { Rooms } from './rooms';
+import { createTask } from './tasks';
 import { catalog } from './seed/catalog';
 import { sameOrigin, Sessions } from './session';
 import { getStore } from './store';
@@ -42,7 +43,7 @@ export function createApiRouter(): Router {
     const endpoint = endpoints[name];
     router.route(endpoint.path)[endpoint.method.toLowerCase() as 'get' | 'post' | 'put' | 'patch' | 'delete']((req, res) => {
       // Replay/conflict takes precedence over revalidation of an already accepted request.
-      if (['createRoom', 'sendMessage', 'checkIn', 'complete'].includes(name)) {
+      if (['createTask', 'createRoom', 'sendMessage', 'checkIn', 'complete'].includes(name)) {
         const previous = lookup(req, me(res).id, req.body);
         if (previous) return res.status(previous.status).json(JSON.parse(previous.response));
       }
@@ -89,6 +90,10 @@ export function createApiRouter(): Router {
   });
   route('userTickets', (req, res) => send(res, discovery.tickets('user', param(req, 'userId'), pageQuerySchema.parse(req.query), viewer(res))));
   route('tasks', (req, res) => send(res, discovery.tasks(taskQuerySchema.parse(req.query), res.locals.user as User | null)));
+  route('createTask', (req, res) => {
+    const input = createTaskSchema.parse(req.body);
+    return write(req, res, 201, req.body, () => createTask(store, me(res).id, input));
+  });
   route('task', (req, res) => send(res, store.task(param(req, 'taskId'))));
   route('taskRooms', (req, res) => send(res, discovery.rooms(param(req, 'taskId'), pageQuerySchema.parse(req.query), viewer(res))));
   route('taskTickets', (req, res) => send(res, discovery.tickets('task', param(req, 'taskId'), pageQuerySchema.parse(req.query), viewer(res))));

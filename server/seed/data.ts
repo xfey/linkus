@@ -119,4 +119,13 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
     }
     db.prepare("INSERT INTO metadata VALUES ('seed:v1',?)").run(iso(now));
   }).immediate();
+  // Upgrade only the known seed image, retaining user-created records and dates.
+  db.transaction(() => {
+    if (db.prepare("SELECT 1 FROM metadata WHERE key = 'seed:distinct-sunset-covers'").get()) return;
+    const images = JSON.stringify(['/seed/suzhou_golden.webp']);
+    db.prepare("UPDATE check_ins SET images = ? WHERE roomId = 'memory-sunset-2' AND stepIndex = 0 AND images = ?")
+      .run(images, JSON.stringify(['/seed/suzhou_skyline.webp']));
+    db.prepare("UPDATE feed SET images = ? WHERE roomId = 'memory-sunset-2' AND kind = 'checkin_card' AND checkInId IN (SELECT id FROM check_ins WHERE roomId = 'memory-sunset-2' AND stepIndex = 0 AND images = ?)").run(images, images);
+    db.prepare("INSERT INTO metadata VALUES ('seed:distinct-sunset-covers',?)").run(iso(now));
+  }).immediate();
 }

@@ -1,7 +1,7 @@
 import { endpointPath, endpoints, ERROR_CODES } from '../../../shared/contracts/api';
 import type { ApiContract, ApiFailure, ApiSuccess, ErrorCode, OperationName } from '../../../shared/contracts/api';
 import type { FeedQuery, PageQuery, TaskListQuery } from '../../../shared/contracts/dto';
-import type { CheckInRequest, CompleteRoomRequest, CreateRoomRequest, CreateSessionRequest, SendMessageRequest, UpdateProfileRequest } from '../../../shared/contracts/requests';
+import type { CheckInRequest, CompleteRoomRequest, CreateRoomRequest, CreateTaskRequest, CreateSessionRequest, SendMessageRequest, UpdateProfileRequest } from '../../../shared/contracts/requests';
 
 export class ApiError extends Error {
   constructor(
@@ -88,6 +88,7 @@ export function createApiClient({ baseUrl = '/api', fetcher = fetch, timeoutMs =
       tickets: (userId: string, query?: PageQuery, options?: RequestOptions) => request('userTickets', { params: { userId }, query, options }),
     },
     tasks: {
+      create: (body: CreateTaskRequest, options?: RequestOptions) => request('createTask', { body, options }),
       list: (query?: TaskListQuery, options?: RequestOptions) => request('tasks', { query, options }),
       get: (taskId: string, options?: RequestOptions) => request('task', { params: { taskId }, options }),
       rooms: (taskId: string, query?: PageQuery, options?: RequestOptions) => request('taskRooms', { params: { taskId }, query, options }),

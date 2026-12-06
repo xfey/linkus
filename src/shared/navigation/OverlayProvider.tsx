@@ -2,11 +2,13 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 import type { ReactNode } from 'react';
 
 export type OverlayIntent =
+  | { kind: 'createTask' }
   | { kind: 'squad'; taskId: string }
   | { kind: 'footprints'; taskId: string }
   | { kind: 'user'; userId: string };
 interface OverlayContextValue {
   active: OverlayIntent | null;
+  openCreateTask: () => void;
   openSquad: (taskId: string) => void;
   openFootprints: (taskId: string) => void;
   openUser: (userId: string) => void;
@@ -19,6 +21,7 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
   const push = useCallback((intent: OverlayIntent) => setStack(v => [...v, intent]), []);
   const value = useMemo<OverlayContextValue>(() => ({
     active: stack.at(-1) ?? null,
+    openCreateTask: () => push({ kind: 'createTask' }),
     openSquad: taskId => push({ kind: 'squad', taskId }),
     openFootprints: taskId => push({ kind: 'footprints', taskId }),
     openUser: userId => push({ kind: 'user', userId }),

@@ -1,6 +1,6 @@
 import type { Task, TicketCard, User } from './domain';
-import type { CatalogDTO, CheckInResultDTO, CompleteResultDTO, FeedDTO, HealthDTO, MemoryResultDTO, Page, RoomDetailDTO, RoomFeedItemDTO, RoomSummaryDTO, SessionDTO, TaskListDTO, TicketSummaryDTO, UploadedImageDTO, UserProfileDTO } from './dto';
-import type { CheckInRequest, CompleteRoomRequest, CreateRoomRequest, CreateSessionRequest, SendMessageRequest, SwitchIdentityRequest, UpdateProfileRequest } from './requests';
+import type { CatalogDTO, CreateTaskResultDTO, CheckInResultDTO, CompleteResultDTO, FeedDTO, HealthDTO, MemoryResultDTO, Page, RoomDetailDTO, RoomFeedItemDTO, RoomSummaryDTO, SessionDTO, TaskListDTO, TicketSummaryDTO, UploadedImageDTO, UserProfileDTO } from './dto';
+import type { CheckInRequest, CompleteRoomRequest, CreateRoomRequest, CreateTaskRequest, CreateSessionRequest, SendMessageRequest, SwitchIdentityRequest, UpdateProfileRequest } from './requests';
 
 export const CONTRACT_VERSION = 1;
 export const ERROR_CODES = ['VALIDATION_ERROR', 'UNAUTHENTICATED', 'FORBIDDEN', 'NOT_FOUND', 'ROOM_FULL', 'ROOM_CLOSED', 'MEMBER_REMOVED', 'ALREADY_COMPLETED', 'EMPTY_COMPLETION', 'IDEMPOTENCY_CONFLICT', 'UPLOAD_TOO_LARGE', 'UNSUPPORTED_IMAGE', 'INTERNAL_ERROR', 'NOT_IMPLEMENTED'] as const;
@@ -21,6 +21,7 @@ export interface ApiContract {
   profile: Operation<never, UserProfileDTO>;
   userTickets: Operation<never, Page<TicketSummaryDTO>>;
   tasks: Operation<never, TaskListDTO>;
+  createTask: Operation<CreateTaskRequest, CreateTaskResultDTO>;
   task: Operation<never, Task>;
   taskRooms: Operation<never, Page<RoomSummaryDTO>>;
   taskTickets: Operation<never, Page<TicketSummaryDTO>>;
@@ -50,6 +51,7 @@ export const endpoints = {
   profile: { method: 'GET', path: '/users/:userId' },
   userTickets: { method: 'GET', path: '/users/:userId/tickets' },
   tasks: { method: 'GET', path: '/tasks' },
+  createTask: { method: 'POST', path: '/tasks' },
   task: { method: 'GET', path: '/tasks/:taskId' },
   taskRooms: { method: 'GET', path: '/tasks/:taskId/rooms' },
   taskTickets: { method: 'GET', path: '/tasks/:taskId/tickets' },

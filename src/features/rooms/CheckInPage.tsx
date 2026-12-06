@@ -137,7 +137,7 @@ function CheckInForm({ detail }: { detail: RoomDetailDTO }) {
         </div>
         <input ref={input} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="选择打卡照片" tabIndex={-1} onChange={event => { choosePhotos(event.target.files); event.target.value = ''; }} />
         {draft.photos.some(photo => photo.error) && <p className={styles.inlineError} role="alert">{draft.photos.find(photo => photo.error)?.error}</p>}
-        <label className={styles.noteLabel} htmlFor="checkin-note">顺手记一句<span>{draft.note.length}/{LIMITS.noteLength}</span></label>
+        <label className={styles.noteLabel} htmlFor="checkin-note">顺手记一句{draft.note.length > 200 && <span>{draft.note.length}/{LIMITS.noteLength}</span>}</label>
         <textarea id="checkin-note" className={styles.noteInput} value={draft.note} maxLength={LIMITS.noteLength} placeholder="此刻有什么想留下的？" disabled={Boolean(action.busy)} onChange={event => { changeDraft(selected, old => ({ ...old, note: event.target.value })); setSynced(false); }} rows={3} />
         <InlineError>{validation ?? action.error}</InlineError>
         {synced && <p className={styles.synced} role="status"><Check size={15} />已同步到聊天室<Link to={routes.room(room.id)}>去看看 ›</Link></p>}

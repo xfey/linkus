@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Check, SlidersHorizontal, Users } from 'lucide-react';
+import { Check, Plus, SlidersHorizontal, Users } from 'lucide-react';
 import type { CatalogDTO, TaskFilters, TaskListDTO, TaskType } from '../../../shared/contracts';
 import { api } from '../../shared/api/client';
 import { queryKeys } from '../../shared/api/query';
+import { useOverlays } from '../../shared/navigation/OverlayProvider';
 import { useSession } from '../../shared/session/SessionProvider';
 import { EmptyState, LiquidGlass, PillButton, springs } from '../../shared/ui';
 import { InlineError, LoadingCards } from './components';
@@ -55,6 +56,7 @@ function FilterPanel({ filters, onChange, catalog, facets, total, fetching }: {
 export function DiscoverPage() {
   const { user, isChangingIdentity } = useSession();
   const catalog = useCatalog();
+  const { openCreateTask } = useOverlays();
   const [filters, setFilters] = useState<TaskFilters>({});
   const [filterOpen, setFilterOpen] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
@@ -89,12 +91,15 @@ export function DiscoverPage() {
     <div className={styles.filterAnchor} ref={anchor}>
       <header className={styles.header}>
         <div className={styles.heading}><h1>探索</h1><span className={styles.city}>上海</span></div>
+        <div className={styles.headerActions}>
+        <LiquidGlass density="light" className={styles.publishGlass}><button type="button" className="icon-button" aria-label="发个新玩法" onClick={() => { setFilterOpen(false); openCreateTask(); }}><Plus size={22} strokeWidth={1.5} /></button></LiquidGlass>
         <LiquidGlass density="light">
           <button ref={filterButton} type="button" className={styles.filterButton} aria-expanded={filterOpen} aria-controls={panelId}
             aria-label={filterCount ? `筛选，已选${filterCount}项` : '筛选'} onClick={() => setFilterOpen(open => !open)}>
             <SlidersHorizontal size={17} aria-hidden="true" /><span>筛选</span>{filterCount > 0 && <span className={styles.filterCount}>{filterCount}</span>}
           </button>
         </LiquidGlass>
+        </div>
       </header>
       <AnimatePresence>{filterOpen && <motion.div id={panelId} className={styles.filterPosition} role="region" aria-label="任务筛选"
         initial={reduce ? false : { opacity: 0, y: -8, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: reduce ? 0 : -8 }}

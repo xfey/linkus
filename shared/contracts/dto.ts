@@ -60,6 +60,7 @@ export interface FeedQuery { after?: string; limit?: number }
 /** Initial: latest limit items, ascending. Subsequent: strictly after cursor. */
 export interface FeedDTO { items: RoomFeedItemDTO[]; nextAfter: string | null; hasMore: boolean }
 export interface CheckInResultDTO { checkIn: CheckIn; feedItem: RoomFeedItemDTO }
+export interface CreateTaskResultDTO { task: Task; room: Room }
 export interface CompleteResultDTO { ticket: TicketCard; member: RoomMember; feedItem: RoomFeedItemDTO }
 export interface UploadedImageDTO { url: ImageUrl; width: number; height: number; mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; sizeBytes: number }
 export interface MemoryResultDTO { ticketRoomId: Id; aiMemoryTitle: string; source: 'local' | 'ai'; status: 'ready' | 'pending' }

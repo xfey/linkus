@@ -1,6 +1,6 @@
 # Track A · Demo 后端
 
-固定入口 `createApiRouter(): Router` 实现冻结契约的全部 26 个端点，健康检查为 `phase: 'demo'`。只依赖 `server/` 内模块、`shared/contracts/` 与已安装的根依赖。宿主负责 JSON 解析和 `/api`、`/uploads`、`/seed` 挂载。
+固定入口 `createApiRouter(): Router` 实现冻结契约的全部 27 个端点，健康检查为 `phase: 'demo'`。只依赖 `server/` 内模块、`shared/contracts/` 与已安装的根依赖。宿主负责 JSON 解析和 `/api`、`/uploads`、`/seed` 挂载。
 
 ## 运行与数据
 
@@ -20,9 +20,11 @@ PORT=3101 LINKUS_DATA_DIR=server/.test-manual npm run dev
 - 匿名 `GET /session` 返回 `{ user: null }`。创建身份设随机 HttpOnly、SameSite=Lax、Path=/ cookie，SQLite 只存 cookie 的 SHA-256。会话 30 天有效，切换身份时轮换 cookie；体验身份列表仅包含 5 位预置用户。
 - 写入检查 Origin，兼容同源 Referer / `Sec-Fetch-Site: same-origin`；跨站或缺少来源证明返回 403。命令行调用需要加 `Origin: <服务原点>`。所有写操作除创建轻身份外均需要会话。
 - 直接 HTTPS 使用 Secure cookie。若在反向代理后终止 HTTPS，设置服务端 `LINKUS_PUBLIC_ORIGIN=https://实际域名`，用于外部原点校验及 Secure cookie；不信任客户端任意转发头。
-- 开房、消息、打卡、完成、上传持久化 `Idempotency-Key`，同用户/方法/路径/键返回完整原始响应（含 requestId），修改 payload 返回 409。业务变更与幂等结果在同一 SQLite immediate 事务内提交。其他成员流转自身幂等。
+- 发布任务、开房、消息、打卡、完成、上传持久化 `Idempotency-Key`，同用户/方法/路径/键返回完整原始响应（含 requestId），修改 payload 返回 409。业务变更与幂等结果在同一 SQLite immediate 事务内提交。其他成员流转自身幂等。
 - 图片按字节识别，JPEG/PNG/WebP 静态图、10MiB / 4000 万像素以内；自动朝向、长边最多 1920、移除元数据、转 WebP 后临时文件原子 rename。损坏/不支持的图返回 415，文件超限返回 413。客户端只能引用本人的已上传图片；预置用户可以复用其已有种子打卡里的图片。头像必须来自 catalog。
 - 分页使用持久密钥签名游标，绑定排序键、ID、筛选和身份；聊天用时间 + 单调唯一 ID，在同一毫秒和服务器时钟回拨时也能继续增量读取。
+
+发布任务 `POST /tasks` 在同一个短事务中创建任务、首间公开房、房主成员、入队系统消息及幂等响应。封面默认使用对应形态的本地种子图，也可指定已存在的种子图或本人的上传图；详细契约与地图选点说明见 `docs/04-tech-architecture.md`。
 
 ## 轻量 AI
 
@@ -44,7 +46,7 @@ node server/seed/build-assets.mjs <原始上海素材目录>
 
 ## 聚焦验证
 
-唯一业务测试文件 `server/server.test.ts`，共 10 条核心用例，通过真实临时 HTTP 服务和 SQLite 验证 26 个端点。测试数据与临时图片全部在 `server/.test-*`，测试退出后清除；无需 Chromium。
+唯一业务测试文件 `server/server.test.ts`，共 12 条核心用例，通过真实临时 HTTP 服务和 SQLite 验证 27 个端点。测试数据与临时图片全部在 `server/.test-*`，测试退出后清除；无需 Chromium。
 
 ```sh
 npm run typecheck

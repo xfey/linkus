@@ -1,0 +1,25 @@
+.districts { fill: #969d98; font-size: 9px; letter-spacing: .5px; paint-order: stroke; stroke: #eeefeb; stroke-width: 3px; pointer-events: none; }
+.north { stroke: #929992; stroke-width: 1; fill: none; }
+.north text { stroke: none; fill: #929992; font-size: 9px; text-anchor: middle; }
+.picker { min-width: 0; }
+.pickerMap { display: block; width: 100%; border-radius: 16px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.route { fill: none; stroke: var(--color-pine); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.pin { cursor: grab; outline: none; }
+.pin:active { cursor: grabbing; }
+.pinShadow { fill: rgb(20 20 22 / 13%); }
+.pinShape { transform-origin: 0 0; transition: transform .18s; }
+.pinShape path { fill: var(--color-ink); stroke: white; stroke-width: 1.5px; }
+.pinShape text { fill: white; font-size: 13px; font-weight: 600; pointer-events: none; }
+.pin[data-selected='true'] .pinShape, .pin:focus-visible .pinShape { transform: scale(1.15); }
+.pin:focus-visible .pinShape path { stroke: var(--color-pine); stroke-width: 3; }
+.stationNames { margin-top: 8px; }
+.stationRow { display: flex; align-items: center; min-height: 44px; border-bottom: 1px solid var(--color-line); }
+.stationRow label { display: flex; flex: 1; align-items: center; min-width: 0; gap: 12px; }
+.stationRow label > span { color: var(--color-muted); font-size: 11px; }
+.stationRow[data-selected='true'] label > span { color: var(--color-pine); }
+.stationRow input { width: 100%; min-height: 44px; border: 0; border-radius: 4px; padding: 0; background: transparent; font-size: 14px; }
+.stationRow input:focus { outline: none; }
+.stationRow:focus-within { border-bottom-color: #93a799; }
+.stationRow button { color: var(--color-secondary); }
+.stationRow button:disabled { opacity: .2; }
+.addStation { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; margin: 4px auto 0; padding: 0 12px; border: 0; background: transparent; color: var(--color-secondary); font-size: 12px; }

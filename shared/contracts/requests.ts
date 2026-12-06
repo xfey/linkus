@@ -15,6 +15,29 @@ export const createRoomSchema = z.object({
   capacity: z.number().int().min(1).max(6),
   meetupNote: z.string().trim().max(120).default(''),
 }).strict();
+export const createTaskSchema = z.object({
+  title: z.string().trim().min(1, '给玩法起个名字吧').max(24, '任务名最多 24 字'),
+  description: z.string().trim().min(1, '写一句怎么玩吧').max(160, '玩法描述最多 160 字'),
+  type: z.enum(['landmark', 'route', 'anywhere']),
+  tags: z.array(interest).transform(tags => [...new Set(tags)]).pipe(z.array(interest).min(1, '选 1–3 个兴趣吧').max(3, '最多选 3 个兴趣')),
+  district: z.string().trim().min(1).max(60).nullable(),
+  coverImage: localImage.optional(),
+  steps: z.array(z.object({
+    name: z.string().trim().min(1, '填一下站点名吧').max(24, '站点名最多 24 字'),
+    coordinate: z.object({ lng: z.number().min(-180).max(180), lat: z.number().min(-90).max(90) }).strict(),
+    prompt: z.string().trim().max(160).optional(),
+  }).strict()).max(4),
+  durationMin: z.number().int().min(1).max(1440).optional(),
+  capacity: z.number().int().min(2).max(6),
+  startTime: z.iso.datetime({ offset: true }),
+  meetupNote: z.string().trim().max(120).optional(),
+}).strict().superRefine((input, ctx) => {
+  const count = input.steps.length;
+  if (input.type === 'landmark' ? count !== 1 : input.type === 'route' ? count < 2 || count > 4 : count !== 0) {
+    ctx.addIssue({ code: 'custom', path: ['steps'], message: '单地标选 1 站，路线选 2–4 站，不限地点无需选点' });
+  }
+  if (input.type === 'anywhere' && input.district !== null) ctx.addIssue({ code: 'custom', path: ['district'], message: '不限地点无需片区' });
+});
 export const sendMessageSchema = z.object({ content: z.string().trim().min(1).max(LIMITS.messageLength) }).strict();
 export const checkInSchema = z.object({
   stepIndex: z.number().int().min(0).nullable(),
@@ -36,6 +59,7 @@ export type CreateSessionRequest = z.input<typeof createSessionSchema>;
 export type UpdateProfileRequest = z.input<typeof updateProfileSchema>;
 export type SwitchIdentityRequest = z.input<typeof switchIdentitySchema>;
 export type CreateRoomRequest = z.input<typeof createRoomSchema>;
+export type CreateTaskRequest = z.input<typeof createTaskSchema>;
 export type SendMessageRequest = z.input<typeof sendMessageSchema>;
 export type CheckInRequest = z.input<typeof checkInSchema>;
 export type CompleteRoomRequest = z.input<typeof completeRoomSchema>;

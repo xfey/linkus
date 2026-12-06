@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useReducedMotion } from 'motion/react';
-import { ArrowDown, CalendarDays, Footprints } from 'lucide-react';
+import { ArrowDown, CalendarDays, ChevronDown, Footprints } from 'lucide-react';
 import type { CreateRoomRequest, RoomDetailDTO, RoomSummaryDTO, Task } from '../../../shared/contracts';
 import type { RequestOptions } from '../../shared/api/client';
 import type { OverlayIntent } from '../../shared/navigation/OverlayProvider';
@@ -16,6 +16,7 @@ import { AvatarStack, BottomSheet, EmptyState, PillButton, TicketStubCard } from
 import { formatStartTime, shanghaiInputToISO } from '../../shared/utils/format';
 import { InlineError, LoadingCards, TaskMeta } from './components';
 import { nextShanghaiStart, useRefreshSessionOnError } from './discovery-data';
+import { CreateTaskSheet } from './CreateTaskSheet';
 import styles from './sheets.module.css';
 
 type DiscoveryIntent = Exclude<OverlayIntent, { kind: 'user' }>;
@@ -30,6 +31,7 @@ export function DiscoveryOverlays() {
   // Keep the feature host (and its draft) alive beneath a profile in the overlay stack.
   const intent = active?.kind === 'user' ? retained : active;
   if (!intent) return null;
+  if (intent.kind === 'createTask') return <CreateTaskSheet open={active?.kind === 'createTask'} />;
   return intent.kind === 'squad'
     ? <SquadSheet key={`squad-${intent.taskId}`} taskId={intent.taskId} open={active?.kind === 'squad'} />
     : <FootprintsSheet key={`footprints-${intent.taskId}`} taskId={intent.taskId} open={active?.kind === 'footprints'} />;
@@ -209,7 +211,7 @@ function SquadSheet({ taskId, open }: { taskId: string; open: boolean }) {
                 <select value={capacity ?? task.data.capacityRange[1]} disabled={busy} onChange={event => setCapacity(Number(event.target.value))}>
                   {Array.from({ length: task.data.capacityRange[1] - task.data.capacityRange[0] + 1 }, (_, index) => task.data!.capacityRange[0] + index)
                     .map(value => <option key={value} value={value}>{value}人上限</option>)}
-                </select>
+                </select><ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
               </label>
             </div>
             <PillButton type="submit" size="small" busy={pending === 'create'} disabled={busy}>创建</PillButton>

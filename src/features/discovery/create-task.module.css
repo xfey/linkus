@@ -1,0 +1,24 @@
+.form { display: flex; flex-direction: column; gap: 20px; }
+.shapes { position: sticky; top: 0; z-index: 2; outline: 10px solid var(--color-canvas); display: grid; grid-template-columns: repeat(3, 1fr); padding: 4px; border-radius: var(--radius-pill); background: #eaece7; }
+.shapes button { min-height: 40px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-secondary); font-size: 13px; transition: background .2s, color .2s; }
+.shapes button[aria-pressed='true'] { background: var(--color-surface); color: var(--color-ink); box-shadow: 0 2px 8px rgb(20 20 22 / 5%); }
+.basics { display: grid; gap: 10px; }
+.basics > input, .basics > textarea { width: 100%; border: 1px solid var(--color-line); border-radius: 12px; padding: 12px; background: var(--color-surface); font-size: 15px; }
+.basics > textarea { resize: none; min-height: 70px; }
+.basics > input:focus, .basics > textarea:focus { outline: none; border-color: #a5b1aa; box-shadow: 0 0 0 3px rgb(47 125 90 / 6%); }
+.coverRow { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.coverRow img { width: 52px; height: 44px; object-fit: cover; border-radius: 8px; }
+.coverRow > .coverButton { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; background: transparent; border: 0; color: var(--color-secondary); font-size: 12px; }
+.coverRow > button:not(.coverButton) { margin-left: auto; color: var(--color-secondary); }
+.interests { border: 0; padding: 0; margin: 0; min-width: 0; }
+.interests legend { padding: 0; margin-bottom: 8px; font-size: 12px; color: var(--color-secondary); }
+.interests legend span { margin-left: 8px; color: var(--color-muted); }
+.interests > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.interests button { min-height: 44px; padding: 0 8px; border-radius: var(--radius-pill); border: 1px solid var(--color-line); background: var(--color-surface); font-size: 12px; }
+.interests button[aria-pressed='true'] { color: white; background: var(--color-ink); border-color: var(--color-ink); }
+.interests button:disabled:not([aria-pressed='true']) { opacity: .4; }
+.location { overflow: hidden; }
+.anywhere { color: var(--color-muted); font-size: 12px; padding: 4px 0; }
+.firstRoom { display: flex; align-items: center; gap: 12px; }
+.firstRoom > label:first-child > span { padding-inline: 12px; gap: 8px; }
+.error { color: var(--color-secondary); font-size: 12px; }

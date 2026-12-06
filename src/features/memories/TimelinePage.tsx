@@ -43,7 +43,6 @@ function Timeline({ roomId }: { roomId: string }) {
       {ticket && <time className="meta" dateTime={ticket.completedAt}>{formatDate(ticket.completedAt).slice(5)}</time>}
     </header>
     {!ticket ? query.isError ? <RequestError error={query.error} retry={() => { void query.refetch(); }} /> : <LoadingNote /> : <>
-      <motion.img className={styles.timelineHero} src={ticket.heroImage} alt={ticket.task.title} layoutId={heroIds.image(roomId)} transition={springs.page} />
       <ol className={styles.timeline} aria-label="同行打卡记录">
         {groups.map((group, groupIndex) => <li key={`${group.key}-${groupIndex}`} className={styles.timelineGroup}>
           <h2 className={styles.nodeHeading}><time dateTime={group.items[0]!.createdAt}>{multipleDays ? `${group.date.slice(5)} · ` : ''}{group.time}</time>{group.station && <span> · {group.station}</span>}</h2>
@@ -55,7 +54,7 @@ function Timeline({ roomId }: { roomId: string }) {
         </li>)}
       </ol>
       {query.isError && <RequestError error={query.error} retry={() => { void query.refetch(); }} />}
-      {showJoin && <div className={styles.joinPosition}><LiquidGlass density="light"><PillButton variant="quiet" size="small" onClick={() => openSquad(ticket.task.id)}>我也想玩这个任务 <ChevronRight size={16} /></PillButton></LiquidGlass></div>}
+      {showJoin && <div className={styles.joinPosition}><LiquidGlass className={styles.joinGlass}><PillButton variant="quiet" size="small" onClick={() => openSquad(ticket.task.id)}>我也想玩这个任务 <ChevronRight size={16} /></PillButton></LiquidGlass></div>}
     </>}
     <BottomSheet open={preview !== null} onClose={() => setPreview(null)} title={preview ? `${preview.author}的照片` : '照片'} size="tall">
       {preview && <div className={styles.photoPreview}><img src={preview.images[preview.index]} alt={`${preview.author}的第 ${preview.index + 1} 张照片`} />{preview.images.length > 1 && <div className={styles.previewControls}>

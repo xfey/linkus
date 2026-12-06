@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react';
 import type { TaskDiscoveryDTO } from '../../../shared/contracts';
 import { useOverlays } from '../../shared/navigation/OverlayProvider';
-import { PillButton } from '../../shared/ui';
+import { Avatar, PillButton } from '../../shared/ui';
 import { TaskMeta } from './components';
 import { relativeCompletion } from './discovery-data';
 import styles from './discovery.module.css';
@@ -41,7 +41,8 @@ function ActivityTicker({ item }: { item: TaskDiscoveryDTO }) {
       onClick={() => current.kind === 'footprints' ? openFootprints(task.id) : openSquad(task.id)}>
       <AnimatePresence mode="wait" initial={false}><motion.span key={current.kind} className={styles.tickerText}
         initial={{ opacity: reduce ? 1 : 0, y: reduce ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: reduce ? 1 : 0, y: reduce ? 0 : -8 }} transition={{ duration: reduce ? 0 : .3 }}>
-        {current.kind === 'squad' && activity.recruitingRoomCount > 0 && <i className={styles.statusDot} aria-hidden="true" />}{current.text}
+        {current.kind === 'squad' && activity.nextRoom && <span className={styles.tickerAvatars} aria-hidden="true">{activity.nextRoom.members.slice(0, 2).map(({ user }) => <Avatar key={user.id} user={user} size={18} />)}</span>}
+        {current.kind === 'squad' && activity.recruitingRoomCount > 0 && <i className={styles.statusDot} aria-hidden="true" />}<span className="truncate">{current.text}</span>
       </motion.span></AnimatePresence>
     </button>
   </div>;

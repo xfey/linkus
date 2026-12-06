@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
-import type { ApiFailure, ApiSuccess, CatalogDTO, CheckInResultDTO, CompleteResultDTO, FeedDTO, MemoryResultDTO, Page, RoomDetailDTO, RoomSummaryDTO, SessionDTO, Task, TaskListDTO, TicketCard, TicketSummaryDTO, UploadedImageDTO, User, UserProfileDTO } from '../shared/contracts';
+import type { ApiFailure, ApiSuccess, CatalogDTO, CreateTaskRequest, CreateTaskResultDTO, CheckInResultDTO, CompleteResultDTO, FeedDTO, MemoryResultDTO, Page, RoomDetailDTO, RoomSummaryDTO, SessionDTO, Task, TaskListDTO, TicketCard, TicketSummaryDTO, UploadedImageDTO, User, UserProfileDTO } from '../shared/contracts';
 import { INTEREST_IDS, LIMITS } from '../shared/contracts';
 import { createApiRouter } from './index';
 import { DAY, iso } from './db';
@@ -96,6 +96,64 @@ afterEach(async () => {
 });
 
 describe('Track A core rules over real HTTP and SQLite', () => {
+  it('publishes a task and its first host room atomically, with durable idempotent replay', async () => {
+    const client = new Client();
+    const user = await client.onboard();
+    const cover = (await client.image(await png())).data.url;
+    const input: CreateTaskRequest = {
+      title: '  沿河找三种光  ', description: '  一起拍下沿途最喜欢的光。  ', type: 'route',
+      tags: ['walk', 'photo', 'walk'], district: null, coverImage: cover, capacity: 3,
+      startTime: iso(Date.now() + 3_600_000), steps: [
+        { name: ' 桥边 ', coordinate: { lng: 121.488, lat: 31.245 } },
+        { name: '河岸', coordinate: { lng: 121.478, lat: 31.246 } },
+        { name: '街角', coordinate: { lng: 121.467, lat: 31.243 }, prompt: '找一束窗边的光' },
+      ],
+    };
+    const headers = { 'Idempotency-Key': 'publish-route' };
+    const result = await client.call<CreateTaskResultDTO>('POST', '/tasks', input, headers);
+    expect(result.status).toBe(201);
+    expect(result.data.task).toMatchObject({ title: '沿河找三种光', hook: '一起拍下沿途最喜欢的光。', tags: ['walk', 'photo'], durationMin: 60, capacityRange: [2, 3], coverImage: cover, district: '虹口 / 静安' });
+    expect(result.data.task.steps.map(step => step.coordinate)).toEqual(input.steps.map(step => step.coordinate));
+    const detail = (await client.call<RoomDetailDTO>('GET', `/rooms/${result.data.room.id}`)).data;
+    expect(detail.task).toEqual(result.data.task);
+    expect(detail.room).toMatchObject({ taskId: result.data.task.id, hostUserId: user.id, capacity: 3 });
+    expect(detail.members).toHaveLength(1);
+    expect(detail.members[0]!.member).toMatchObject({ role: 'host', status: 'joined', userId: user.id });
+    expect(getStore().feedRows(detail.room.id)).toMatchObject([{ kind: 'system', event: 'joined', userId: user.id }]);
+    const counts = () => ['tasks', 'rooms', 'room_members', 'feed'].map(table => getStore().one<{ n: number }>(`SELECT count(*) AS n FROM ${table}`)!.n);
+    const before = counts();
+    await stop(http); closeStores(); await serve();
+    expect((await client.call('POST', '/tasks', input, headers)).json).toEqual(result.json);
+    expect((await client.call('POST', '/tasks', { ...input, title: '改了名字' }, headers)).status).toBe(409);
+    expect(counts()).toEqual(before);
+    expect((await client.call<TaskListDTO>('GET', '/tasks')).data.items.some(item => item.task.id === result.data.task.id && item.activity.recruitingRoomCount === 1)).toBe(true);
+  });
+
+  it('validates publication shapes, time and local image ownership without leaving partial tasks or rooms', async () => {
+    const client = new Client();
+    const input: CreateTaskRequest = { title: '一起看看夜色', description: '拍下窗外的一盏灯。', type: 'anywhere', tags: ['night'], district: null, capacity: 4, startTime: iso(Date.now() + 3_600_000), steps: [] };
+    expect((await client.call('POST', '/tasks', input)).status).toBe(401);
+    await client.onboard();
+    const counts = () => ['tasks', 'rooms', 'room_members', 'feed', 'idempotency'].map(table => getStore().one<{ n: number }>(`SELECT count(*) AS n FROM ${table}`)!.n);
+    const before = counts();
+    const invalid = [
+      { title: ' ' }, { title: '长'.repeat(25) }, { description: '长'.repeat(161) }, { tags: ['night', 'walk', 'photo', 'nature'] },
+      { type: 'landmark' }, { type: 'route', steps: [{ name: '河边', coordinate: { lng: 121.48, lat: 31.24 } }] },
+      { type: 'landmark', steps: [{ name: '河边', coordinate: { lng: 181, lat: 31.24 } }] },
+      { capacity: 2.5 }, { startTime: 'tomorrow' }, { startTime: iso(Date.now() - 1000) },
+      { district: '徐汇' }, { coverImage: 'https://example.com/cover.webp' }, { coverImage: '/seed/missing.webp' }, { hostUserId: 'demo-chen' },
+    ];
+    for (const patch of invalid) expect((await client.call('POST', '/tasks', { ...input, ...patch }, { 'Idempotency-Key': 'invalid-publication' })).status).toBe(400);
+    const other = new Client(); await other.onboard('另一位朋友');
+    const image = (await other.image(await png())).data.url;
+    expect((await client.call('POST', '/tasks', { ...input, coverImage: image })).status).toBe(403);
+    expect(counts()).toEqual(before);
+    const anywhere = (await client.call<CreateTaskResultDTO>('POST', '/tasks', input)).data;
+    expect(anywhere.task).toMatchObject({ type: 'anywhere', steps: [], district: null, durationMin: 30, coverImage: '/seed/night_city.webp' });
+    const landmark = (await client.call<CreateTaskResultDTO>('POST', '/tasks', { ...input, type: 'landmark', coverImage: '/seed/wukang_road.webp', steps: [{ name: '武康路', coordinate: { lng: 121.435, lat: 31.211 } }] })).data;
+    expect(landmark.task).toMatchObject({ type: 'landmark', district: '徐汇', durationMin: 45, capacityRange: [2, 4] });
+  });
+
   it('cold-starts a coherent local Shanghai community once and keeps WAL data through restart', async () => {
     const client = new Client();
     expect((await client.call('GET', '/health')).data).toEqual({ status: 'ok', phase: 'demo' });

@@ -30,8 +30,7 @@
 .timelineHeader { display: flex; align-items: center; gap: 12px; padding: calc(var(--safe-top) + 12px) var(--page-inset) 12px 8px; background: var(--color-surface); }
 .timelineHeader h1 { font-size: var(--font-title); line-height: 1.35; letter-spacing: -.25px; flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .timelineHeader time { flex: none; }
-.timelineHero { width: calc(100% - var(--page-inset) * 2); height: 148px; object-fit: cover; border-radius: var(--radius-ticket-image); margin: 20px var(--page-inset) 24px; background: var(--color-group); }
-.timeline { list-style: none; margin: 0 var(--page-inset); padding: 0 0 0 20px; border-left: 1px solid var(--color-line); }
+.timeline { list-style: none; margin: 24px var(--page-inset) 0; padding: 0 0 0 20px; border-left: 1px solid var(--color-line); }
 .timelineGroup { position: relative; padding-bottom: 28px; }
 .timelineGroup:last-child { padding-bottom: 0; }
 .timelineGroup::before { content: ''; position: absolute; top: 6px; left: -24px; width: 7px; height: 7px; background: var(--color-ink); border-radius: 50%; box-shadow: 0 0 0 3px var(--color-canvas); }
@@ -52,6 +51,8 @@
 .note { padding: 12px 4px 4px; font-size: var(--font-body); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .joinPosition { position: absolute; z-index: var(--z-controls); bottom: calc(20px + var(--safe-bottom)); left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
 .joinPosition > div { pointer-events: auto; }
+.joinPosition .joinGlass { background: rgb(255 255 255 / 91%); border-color: rgb(255 255 255 / 96%); box-shadow: 0 6px 24px rgb(20 20 22 / 14%), 0 0 0 1px rgb(20 20 22 / 6%), inset 0 1px 0 white; color: var(--color-ink); }
+.joinGlass button { min-height: 48px; padding-inline: 20px; font-weight: 600; }
 .photoPreview > img { width: 100%; max-height: 60dvh; object-fit: contain; border-radius: 12px; background: var(--color-group); }
 .previewControls { display: flex; align-items: center; justify-content: center; gap: 20px; margin-top: 16px; }
 .previewControls button:disabled { opacity: .3; }
@@ -76,8 +77,8 @@
 .formGroup { min-width: 0; padding: 0; margin: 0; border: 0; }
 .formGroup legend { padding: 0; margin-bottom: 12px; font-size: var(--font-meta); color: var(--color-secondary); }
 .formGroup legend > span { margin-left: 8px; }
-.avatarChoices { display: flex; gap: 12px; flex-wrap: wrap; }
-.avatarChoice { position: relative; padding: 4px; border: 1px solid transparent; background: transparent; border-radius: 50%; }
+.avatarChoices { display: flex; justify-content: space-between; gap: 4px; flex-wrap: nowrap; }
+.avatarChoice { position: relative; flex: none; padding: 3px; border: 1px solid transparent; background: transparent; border-radius: 50%; }
 .avatarChoice[aria-pressed='true'] { border-color: var(--color-ink); }
 .avatarCheck { position: absolute; bottom: 1px; right: 1px; border-radius: 50%; background: var(--color-ink); color: var(--color-surface); width: 18px; height: 18px; padding: 3px; }
 .nicknameLabel { display: grid; gap: 8px; font-size: var(--font-meta); color: var(--color-secondary); }
@@ -101,3 +102,5 @@
   .settlementActions button { padding-inline: 8px; font-size: 12px; }
 }
 @media (prefers-reduced-transparency: reduce) { .completionBadge { background: var(--color-surface); } }
+
+@media (max-width: 359px) { .avatarChoice { padding: 1px; } .avatarChoice > span { width: 46px !important; height: 46px !important; } }

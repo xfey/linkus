@@ -91,13 +91,8 @@
 .checkInVisual { border-radius: var(--radius-card); overflow: hidden; }
 .anywhereMeta { display: flex; align-items: center; gap: 4px; font-size: var(--font-meta); color: var(--color-secondary); padding: 8px 0 20px; }
 .localMap { display: block; width: 100%; height: auto; border-radius: var(--radius-card); border: 1px solid var(--color-line); overflow: hidden; }
-.mapGround { fill: #eeefeb; }
-.mapRoad { stroke: var(--color-surface); }
-.mapRiver { stroke: #d9e2e3; }
 .mapRouteHalo { stroke: var(--color-surface); stroke-width: 7; }
 .mapRoute { stroke: var(--color-pine); stroke-width: 3; }
-.mapNorth { stroke: var(--color-secondary); stroke-width: 1; }
-.mapNorth text { stroke: none; fill: var(--color-secondary); font-size: 10px; text-anchor: middle; }
 .mapNode { cursor: pointer; outline: none; }
 .mapNode text { fill: var(--color-ink); font-size: 15px; font-weight: var(--weight-semibold); pointer-events: none; }
 .mapMarker { fill: var(--color-surface); stroke: var(--color-line); stroke-width: 2; }
@@ -129,7 +124,7 @@
 .uploadRetry { border: 0; min-height: 44px; text-decoration: underline; }
 .noteLabel { display: flex; justify-content: space-between; gap: 12px; color: var(--color-secondary); font-size: var(--font-meta); margin: 16px 0 8px; }
 .noteLabel span { color: var(--color-secondary); }
-.noteInput { display: block; width: 100%; resize: vertical; min-height: 104px; border: 0; background: var(--color-group); border-radius: 8px; padding: 12px; font-size: 16px; line-height: 1.5; }
+.noteInput { display: block; width: 100%; resize: none; min-height: 104px; border: 0; background: var(--color-group); border-radius: 8px; padding: 12px; font-size: 16px; line-height: 1.5; }
 .submitButton { width: 100%; margin-top: 20px; padding-inline: 12px; }
 .submitButton + .submitButton { margin-top: 4px; }
 .finishArea { display: flex; justify-content: center; margin: 20px 0 0; }
@@ -144,3 +139,5 @@
   .roomThumbnail { width: 56px; }
   .roomCard { padding: 12px; }
 }
+
+.mapLabels { fill: #7d8580; font-size: 10px; font-weight: 400; paint-order: stroke; stroke: #eeefeb; stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }

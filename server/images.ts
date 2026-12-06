@@ -9,7 +9,7 @@ import { fail } from './errors';
 import type { Store } from './store';
 
 sharp.concurrency(1);
-export function validateImages(store: Store, userId: string, urls: string[]) {
+export function validateImages(store: Store, userId: string, urls: string[], { allowSeed = false } = {}) {
   for (const url of urls) {
     const seed = /^\/seed\/[A-Za-z0-9_-]+\.webp$/.test(url);
     const upload = /^\/uploads\/[A-Za-z0-9_-]+\.webp$/.test(url);
@@ -17,7 +17,7 @@ export function validateImages(store: Store, userId: string, urls: string[]) {
     const file = seed ? path.resolve('server/assets', path.basename(url)) : path.join(store.dataDir, 'uploads', path.basename(url));
     if (!existsSync(file) || !statSync(file).isFile()) fail(400, 'VALIDATION_ERROR', '这张图片已失效，请重新上传');
     const owner = upload ? store.one<{ userId: string }>('SELECT userId FROM uploads WHERE url = ?', url)?.userId === userId
-      : !!store.one(`SELECT 1 FROM check_ins c, json_each(c.images) image WHERE c.userId = ? AND image.value = ? LIMIT 1`, userId, url);
+      : allowSeed || !!store.one(`SELECT 1 FROM check_ins c, json_each(c.images) image WHERE c.userId = ? AND image.value = ? LIMIT 1`, userId, url);
     if (!owner) fail(403, 'FORBIDDEN', '请使用自己上传的图片');
   }
 }
