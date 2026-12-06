@@ -1,0 +1,50 @@
+{
+  "name": "linkus",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <26"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env tools/dev.ts",
+    "typecheck": "tsc --noEmit",
+    "check:boundaries": "node tools/check-boundaries.mjs",
+    "build": "npm run typecheck && npm run check:boundaries && vite build && tsup tools/serve.ts --format esm --platform node --target node24 --out-dir dist/server --clean --sourcemap --external vite",
+    "start": "node --env-file-if-exists=.env dist/server/serve.js",
+    "test": "vitest run",
+    "test:ui": "playwright test"
+  },
+  "dependencies": {
+    "@radix-ui/react-dialog": "^1.3.2",
+    "@tanstack/react-query": "^5.108.5",
+    "better-sqlite3": "^12.11.1",
+    "express": "^5.3.0",
+    "lucide-react": "^1.88.0",
+    "motion": "^12.43.0",
+    "multer": "^2.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "tsup": "^8.5.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "esbuild": "^0.28.2"
+  }
+}

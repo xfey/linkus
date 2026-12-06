@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 440">
+  <rect width="720" height="440" fill="#d9d8cf"/>
+  <circle cx="535" cy="120" r="46" fill="#f5f1e8"/>
+  <path d="M0 250H720V440H0z" fill="#b9c0bc"/>
+  <g fill="#a5a69e"><path d="M0 160h90v106H0zm108 36h68v70h-68zm91-68h94v138h-94zm113 46h42v92h-42zm276-8h84v100h-84zm100-34h32v134h-32z"/></g>
+  <g stroke="#f5f1e8" stroke-width="3" opacity=".5"><path d="M20 294h95m98 30h179m84-27h170M40 375h184m134 18h250M252 355h172m126-17h110"/></g>
+  <path d="M0 251C120 244 180 202 300 211S515 253 720 231" fill="none" stroke="#666b65" stroke-width="10"/>
+  <path d="M0 274C120 267 180 225 300 234S515 276 720 254" fill="none" stroke="#73776f" stroke-width="5"/>
+  <g stroke="#73776f" stroke-width="3"><path d="M20 251v22m24-24v22m24-25v22m24-26v22m24-28v22m24-29v22m24-31v22m24-31v22m24-30v22m24-28v22m24-25v22m24-23v22m24-22v22m24-21v22m24-20v22m24-18v22m24-18v22m24-18v22m24-19v22m24-20v22m24-21v22m24-23v22m24-23v22m24-24v22m24-24v22m24-24v22m24-24v22m24-25v22m24-25v22m24-25v22"/></g>
+</svg>

@@ -1,0 +1,12 @@
+.stage { width: 100%; height: 100vh; height: 100dvh; display: flex; align-items: center; justify-content: center; }
+.viewport { position: relative; isolation: isolate; width: 100%; height: 100%; max-width: var(--phone-width); overflow: hidden; background: #dfdfda; }
+.scene { position: relative; width: 100%; height: 100%; overflow: hidden; transform-origin: center top; background: var(--color-canvas); }
+.scroller { width: 100%; height: 100%; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; scrollbar-width: none; outline: 0; }
+.scroller::-webkit-scrollbar { display: none; }
+.scroller[data-tabs='true'] { padding-bottom: var(--tab-clearance); }
+.scroller[data-tabs='false'] { padding-bottom: var(--safe-bottom); }
+.overlayRoot { position: absolute; inset: 0; z-index: var(--z-sheets); pointer-events: none; }
+@media (min-width: 600px) {
+  .stage { padding: 24px; }
+  .viewport { max-height: 932px; border-radius: 32px; box-shadow: 0 0 0 1px rgb(20 20 22 / 6%), 0 20px 64px rgb(20 20 22 / 9%); }
+}

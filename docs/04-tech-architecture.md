@@ -1,0 +1,235 @@
+# LinkUs · 阶段 0 技术架构与冻结契约 v1
+
+本文件基于完整阅读 00–03 与 5 张样张制定。功能以 01/03 为准；样张提供空间关系参考。按本轮补充意见，工业设计细节采用一致的优秀设计原则，不机械复刻样张。**当前交付仅为共享底座：业务路由是空壳，除健康检查外 API 明确返回 501；没有伪造已完成的业务。**
+
+## 1. 技术决策
+
+| 层 | 选型与理由 |
+| --- | --- |
+| Web | React 19 + TypeScript strict + Vite 7；React Router 7 的 BrowserRouter。交互型 H5 不需要 SSR；原生 URL 支持扫码直开与刷新，服务端统一回落 index.html。 |
+| 视觉 | CSS Modules + CSS 自定义 Token + Lucide（统一 1.5px）+ Motion 12。避免通用组件库默认样式；Radix Dialog 仅提供抽屉焦点、键盘、模态语义。 |
+| 数据 | TanStack Query 5 管远程缓存；React Context 只管会话和跨 Track 浮层意图。不再叠加全局状态框架。 |
+| 服务 | Node 24 LTS（兼容当前环境 Node 25）+ Express 5。开发使用 Vite middleware，生产托管构建产物，**同一个 Node 进程、同一个端口、同源 cookie/API/图片**。无需 CORS 与独立 BFF。 |
+| 存储 | better-sqlite3 12，SQLite WAL + 外键 + 短事务；不用 ORM/Redis/外部数据库。`.data/linkus.sqlite` 与 `.data/uploads/` 跨重启保留，迁移/种子均由 A 管理。 |
+| 图片 | Multer 2 限流式接收 + Sharp 0.35 解码校验、纠正朝向、缩边并移除 EXIF；真实文件落盘，返回 `/uploads/<随机名>.webp`，不保存 base64 或临时 blob URL。 |
+| 地图 | C 自带简化上海 SVG 路网/水系，按 WGS84 经度纬度映射到局部 viewBox；按钮节点可手动选站，单地标自动聚焦，不限地点不渲染地图。无外部瓦片、SDK、地图 Key 或定位拦截。 |
+| AI | A 在服务端用原生 fetch 对接兼容 Chat Completions 的可选接口；立即生成本地短语，后台最多 2.5s 润色。无 Key、断网、超时或无效结果均保留本地短语。**离线降级指 AI 无外网，不承诺整站离线写入。** |
+| 验证 | tsc、依赖边界检查、Vitest（契约/传输）、Playwright（Chromium + WebKit 的移动视口及桌面布局）。 |
+
+不用 Next.js/服务端组件来增加前后端耦合；不用 WebSocket 重型 IM。聊天室在可见且在线时每 3s 拉增量、后台暂停，回到前台立即补拉；变更后主动失效缓存。Vite 构建产物与业务数据分目录，重建不会抹除数据。
+
+## 2. 目录、唯一所有权与组合入口
+
+```text
+linkus/
+├── AGENTS.md / README.md                    # 共享规则与启动说明，冻结
+├── docs/00…04*.md / mockups/                # 产品与本架构，冻结
+├── package.json / package-lock.json         # 单一依赖锁，冻结
+├── index.html / tsconfig.json / *.config.ts  # 构建与验证配置，冻结
+├── .env.example / .gitignore / .nvmrc        # 冻结
+├── shared/contracts/                       # 共享契约，冻结
+│   ├── domain.ts                           # 7 实体、任务联合类型、票根聚合
+│   ├── dto.ts                              # 筛选、分页、聚合、权限 DTO
+│   ├── requests.ts                         # Zod 请求校验、限制、请求类型
+│   ├── api.ts                              # 26 个 endpoint、响应类型、错误协议
+│   └── index.ts
+├── tools/                                  # 共享基础设施，冻结
+│   ├── http.ts / dev.ts / serve.ts          # 同源单进程宿主
+│   └── check-boundaries.mjs                 # 导入与变更路径边界检查
+├── server/                                 # ★ A 唯一所有权，含测试与素材
+│   ├── index.ts                            # 固定导出 createApiRouter(): Router
+│   ├── README.md / assets/                 # /seed 静态素材根
+│   └── routes/ db/ services/ seed/          # A 阶段 1 按需创建，当前无业务实现
+├── src/
+│   ├── main.tsx / app/                     # 组合根与 App Shell，冻结
+│   ├── shared/                            # 共享客户端/UI，冻结
+│   │   ├── api/client.ts / query.ts
+│   │   ├── session/SessionProvider.tsx
+│   │   ├── navigation/routes.ts / OverlayProvider.tsx
+│   │   ├── styles/tokens.css / global.css
+│   │   ├── ui/                            # 玻璃、抽屉、票根等公共原语
+│   │   └── utils/format.ts / useViewportHeight.ts
+│   ├── features/
+│   │   ├── discovery/                     # ★ B 唯一所有权
+│   │   ├── rooms/                         # ★ C 唯一所有权，地图也在此
+│   │   └── memories/                      # ★ D 唯一所有权
+│   └── dev/                               # 冻结；仅开发环境 /__ui 材质检查
+├── tests/                                 # 阶段 0 验证，冻结
+└── .data/ / dist/ / node_modules/           # 忽略的本地运行/构建产物
+```
+
+| Track | **唯一可写路径（递归）** | 职责与必须保留的公开导出 |
+| --- | --- | --- |
+| A | `server/**` | 全部 API/SQLite/图片/24h 关闭/推荐/AI/上海种子与图片。`server/index.ts` 导出 `createApiRouter()`；宿主已挂 `/api`、`/uploads`、`/seed`。 |
+| B | `src/features/discovery/**` | 2×4 引导、发现筛选和底条动态、组队/开房及任务足迹抽屉。`index.tsx` 导出 `OnboardingPage`、`DiscoverPage`、`DiscoveryOverlays`。 |
+| C | `src/features/rooms/**` | 多小队入口、聊天室与常驻任务卡、三形态独立打卡页/本地 SVG 地图。`index.tsx` 导出 `ActiveRoomsPage`、`ChatRoomPage`、`CheckInPage`。 |
+| D | `src/features/memories/**` | 结算、多人时间线、我的、他人档案、设置内体验身份。`index.tsx` 导出 `SettlementPage`、`TimelinePage`、`MyProfilePage`、`SettingsPage`、`ProfileOverlays`。 |
+
+四路测试、样式、fixtures、素材、开发笔记均放回各自独占目录，不能写共享 `tests/` 或 `public/`，不能修改其他 Track 的 index。B/C/D 仅导入自己目录、`src/shared/` 与 `shared/contracts/`；A 仅导入自身与 `shared/contracts/`。跨 Track 无直接 import、无运行时注册竞态、无需修改根路由表。新增依赖、共享类型或组合入口的变更统一交集成负责人串行处理，禁止各路自行“顺手修共享”。
+
+并行开始前由集成负责人冻结阶段 0 commit；四路使用该 commit 的独立分支/worktree（各自 npm ci、独立 PORT 和 LINKUS_DATA_DIR）。每路交付前：
+
+```sh
+npm run typecheck
+npm run check:boundaries
+node tools/check-boundaries.mjs --track B --base <阶段0提交>
+npm run build
+```
+
+`--track` 替换为各自字母；该检查覆盖已提交、暂存、未暂存及未跟踪文件。四路只改互斥目录即可无文件冲突合并；接口语义以本契约为准，仍需集成验收。
+
+## 3. 路由与跨 Track 通信
+
+| URL | 所有者 | 说明 |
+| --- | --- | --- |
+| `/` | 共享 | 转 `/discover`；匿名会话经 SessionGate 转引导 |
+| `/onboarding`、`/discover` | B | 引导、发现；不增加独立任务详情页 |
+| `/active`、`/rooms/:roomId`、`/rooms/:roomId/check-in` | C | 多小队、聊天、独立打卡 |
+| `/tickets/:roomId/complete` | D | 完成提交后即时结算 |
+| `/tickets/:roomId?from=…` | D | 公共多人时间线；from 是 completion/footprints/profile/mine/chat |
+| `/me`、`/me/settings` | D | 个人票根及低调体验身份切换 |
+| `/__ui` | 共享，仅开发 | 公共材质/手势验证页，生产无此路由与素材 |
+
+`src/shared/navigation/routes.ts` 生成 URL。通过 `useOverlays()` 的 `openSquad(taskId)` / `openFootprints(taskId)` / `openUser(userId)` 发意图；B 和 D 的 Overlay 导出已在根组合。头像从 B/C 进入 D 无互相导入；D 的「我也想玩」调用 B 抽屉同理。浮层栈只展示栈顶，关闭回到前一个，`closeAll()` 用于加入成功或进入时间线前清栈。可以在 feature host 保留自己的表单状态。
+
+公共 `SessionProvider` 提供 `user/status/error/revision/isChangingIdentity` 和 `onboard/switchIdentity/updateProfile/refresh`。新建/切换成功会取消旧查询、清缓存、替换用户、重置浮层；storage 事件与窗口 focus 同步其他标签页。不要直接调用 session 写接口来绕过 Provider。请求进行期间禁用重复操作；Query 使用 `queryKeys.*(user?.id ?? null, …)` 与提供的 AbortSignal。每个 mutation 捕获发起时的 identity scope，只失效该 scope，避免旧身份回包污染新身份。
+
+## 4. 领域语义（完整 TS 定义在 shared/contracts）
+
+- `User`：id/nickname/avatar/interestTags/joinedAt。标签稳定 ID：walk/photo/shops/books/coffee/nature/breeze/night；显示文案/图标与头像选项来自 `/catalog`，B 不另造枚举。
+- `Task`：文档字段完整保留，补充 `submissionPrompt`。route 至少 2 个 step；landmark 恰好 1 个；anywhere `steps: []` 且 district 可 null。step 为 id/name/coordinate{lng,lat}/prompt/icebreakerPrompt。stepIndex **从 0 开始**，不限地点为 null，前台显示时 +1。
+- `Room`：固定公开，不设任何可见性或邀请字段。status=recruiting（开始前）/active（已开始）/closed。开始以后仍可加入未满且未关闭的房间；“组队中”统计两个非 closed 状态且有空位的房间。只显示 startTime，firstCompletedAt/autoCloseAt 为后台生命周期字段。
+- `RoomMember`：同房同用户唯一。present=joined/completed；left/removed 不占位、不在「进行中」。**completedAt 是持久完成凭证**，已完成成员离开后 status 可变 left，但其票根/时间线仍保留。重入恢复 completed 状态，不能重复结算；被移出者禁止重入该房。房主只能移出尚未完成的其他成员。
+- `RoomFeedItem`：system/text/checkin_card/complete_notice 判别联合；所有分支保留 content/images/stepIndex/createdAt。播报分支增加 checkInId 或 ticketRoomId，系统事件有 event，避免从中文文案反推类型。
+- `CheckIn`：id/roomId/userId/stepIndex/images/note/createdAt。可重复站点打卡，时间线按 createdAt、id 稳定升序；至少有图片或非空短句，route 任意 1 站就可完成。
+- `TicketCard`：**roomId 即票根唯一标识，没有第二个 ticketId**。heroImage/aiMemoryTitle/completedMembers/timelineCheckIns + task 摘要、completedAt/updatedAt、memorySource/status。仅聚合 completedAt 非空的成员及其打卡，不补未提交占位。首张已完成成员图片作封面，无图片则用任务封面。摘要 DTO 仅去掉 timelineCheckIns。
+
+所有 ID 为不透明字符串，日期线上用 UTC ISO8601，UI 固定 Asia/Shanghai；`datetime-local` 通过 `shanghaiInputToISO()` 转换，不依赖设备时区。
+
+### 生命周期与原子性（由 A 在阶段 1 实现）
+
+1. 创建房间指定 startTime，capacity 在 Task.capacityRange 内（最多 6），自动把创建者加入为 host。加入/开房/打卡/完成都在短事务中检查房间状态、成员状态、容量。
+2. 退出后保留轻系统消息。房主退出则交给最早仍在房的成员（joinedAt/id 排序）；无人剩余立即 closed，hostUserId=null。关闭房间可读，不可加入、聊天、打卡或提交。
+3. `complete` 在**同一事务**中可选地新增本次打卡、更新成员、设置首人完成时间、写完成播报。首人 `autoCloseAt = firstCompletedAt + 24h`；后续提交不重置它。已完成者重试直接返回现有结果，不重复写播报。
+4. 关闭扫尾：启动恢复扫描 + 每分钟定时扫描 + 每次读写前检查当前到期状态，解决停机错过计时、事件循环延迟及临界并发。查询/写入使用服务端时间，不信客户端。禁止仅设置一次内存 setTimeout。
+5. 首人完成立即生成本地短语并返回。可选 AI 在事务之外异步更新，按票根 updatedAt/revision 检查避免旧 AI 覆盖新成员成果。只接收长度合适的纯文本结果；失败保持 local/ready。无需消息队列或外部服务。
+6. 推荐冻结为：`3 × 兴趣交集数 + Σ 每个任务标签最近20次个人完成记录出现次数 × 1（单标签上限5）`；同分优先有可加入房间，再按 task.id。票根按房间计数，个人历史按本人完成房间去重。
+
+## 5. REST v1（完整对应 api.ts 与 API Client）
+
+前缀 `/api`。JSON 请求；客户端自动带 `credentials: same-origin`。A 使用 SQLite sessions + 随机 HttpOnly cookie（Path=/、SameSite=Lax，HTTPS 时 Secure），GET session 无身份返回 user:null，不自动选示例用户。体验身份是 Demo 功能，不是认证系统；设置页通过 `/demo-identities` 列表选择。Session 写请求需同源校验。公开读接口不要求注册；写接口均要求当前会话，身份由 cookie 决定，绝不接受请求 body 中指定操作者。
+
+统一成功：`{ data: T, meta: { requestId: string } }`。
+统一失败：`{ error: { code, message, fieldErrors?: Record<string,string[]> }, meta: { requestId } }`。不返回堆栈/密钥，不用 200 包错误。GET 为 200；新建用户/房间/消息/打卡/图片首次为 201；其余为 200，DELETE 也返回 JSON。
+
+下表的响应列是 **data 内类型**，`—` 表示无 body。参数名和类型以 TS 为唯一源；所有路由均有客户端方法。
+
+| 方法与路径 | 请求 body / query | 响应 T | 权限 / Client |
+| --- | --- | --- | --- |
+| GET `/health` | — | HealthDTO `{status:'ok',phase:'foundation'\|'demo'}` | 公开；`api.health()` |
+| GET `/catalog` | — | CatalogDTO `{interests,avatars}` | 公开；`api.catalog()` |
+| GET `/session` | — | SessionDTO `{user:User\|null}` | 公开；`api.session.get()` |
+| POST `/session` | CreateSessionRequest | SessionDTO | 创建轻身份并写 cookie；Provider.onboard |
+| GET `/demo-identities` | — | `{items:User[]}` | Demo；`api.session.identities()` |
+| PUT `/session/identity` | `{userId:string}` | SessionDTO | 仅可切换已存在体验用户；Provider.switchIdentity |
+| PATCH `/me` | UpdateProfileRequest | User | 本人；Provider.updateProfile |
+| GET `/users/:userId` | — | UserProfileDTO `{user,joinedDays,ticketCount}` | 公开；`api.users.get()` |
+| GET `/users/:userId/tickets` | PageQuery | Page<TicketSummaryDTO> | 公开；`api.users.tickets()` |
+| GET `/tasks` | TaskListQuery | TaskListDTO | 公开，按当前身份排序；`api.tasks.list()` |
+| GET `/tasks/:taskId` | — | Task | 公开，给抽屉取数据而非独立详情页；`api.tasks.get()` |
+| GET `/tasks/:taskId/rooms` | PageQuery | Page<RoomSummaryDTO> | 公开、非 closed（含满员）；`api.tasks.rooms()` |
+| GET `/tasks/:taskId/tickets` | PageQuery | Page<TicketSummaryDTO> | 公开、按 room 去重；`api.tasks.tickets()` |
+| POST `/rooms` | CreateRoomRequest | RoomDetailDTO | 当前身份；`api.rooms.create()` |
+| GET `/me/rooms` | — | `{items:RoomSummaryDTO[]}` | 本人非 closed 且 present 的全部房间；`api.rooms.mine()` |
+| GET `/rooms/:roomId` | — | RoomDetailDTO | 当前/历史房内成员；`api.rooms.get()` |
+| POST `/rooms/:roomId/join` | `{}` | RoomDetailDTO | 未满、未关闭、未被移出；`api.rooms.join()` |
+| POST `/rooms/:roomId/leave` | `{}` | RoomDetailDTO | 当前成员；`api.rooms.leave()` |
+| DELETE `/rooms/:roomId/members/:userId` | — | RoomDetailDTO | 房主移出未完成他人；`api.rooms.removeMember()` |
+| GET `/rooms/:roomId/feed` | FeedQuery | FeedDTO | 当前/历史成员；`api.rooms.feed()` |
+| POST `/rooms/:roomId/messages` | `{content:string}` | RoomFeedItemDTO | 未关闭、present（完成后仍能聊天）；`api.rooms.sendMessage()` |
+| POST `/rooms/:roomId/check-ins` | CheckInRequest | CheckInResultDTO `{checkIn,feedItem}` | 未关闭、joined；`api.rooms.checkIn()` |
+| POST `/rooms/:roomId/complete` | `{checkIn?:CheckInRequest}` | CompleteResultDTO `{ticket,member,feedItem}` | 本人至少1条记录或本次有效图文；`api.rooms.complete()` |
+| POST `/uploads/images` | multipart 字段 `image`，单文件 | UploadedImageDTO | 当前身份；`api.images.upload(file)` |
+| GET `/tickets/:roomId` | — | TicketCard | 有人完成后公开；`api.tickets.get()` |
+| POST `/tickets/:roomId/memory` | `{}` | MemoryResultDTO | 已完成成员触发可选润色、立即回当前短语/ready或pending；`api.tickets.polishMemory()` |
+
+### 请求和聚合细节
+
+- CreateSessionRequest=`{nickname,avatar,interestTags}`：昵称 trim 后 1–16 字，头像用 catalog 中的本地路径，兴趣去重后 2–4。UpdateProfileRequest 是非空的部分字段对象。
+- CreateRoomRequest=`{taskId,startTime,capacity,meetupNote?}`：备注最多 120 字。开始时间必须有效，创建时不得早于服务端当前时间；预置历史房不走该公开写入口。
+- CheckInRequest=`{stepIndex:number|null,images:string[],note:string}`：最多 4 张本地图片、短句最多 300 字、图片或文字至少有一项。A 另校验 step 属于本任务、图片确实存在且可由当前用户引用。完整提交可为 `{}`（利用已有打卡），或 `{checkIn:...}` 原子保存当前编辑内容并完成，不要求前端先发两次请求。
+- UploadedImageDTO=`{url,width,height,mimeType,sizeBytes}`。单张输入上限 10MiB/4000万像素；支持 JPEG/PNG/WebP，服务器按字节解码而非信任扩展名，长边缩至 1920，输出 WebP 并去 EXIF。HEIC/其他格式明确 415，不静默产生坏图。写临时文件后原子 rename，随机名禁止原文件路径，数据库只存返回的持久 URL。
+- PageQuery=`{cursor?,limit?}`，默认 20、最大 50；Page=`{items,nextCursor:string|null,total}`。cursor 为不透明游标；A 将排序键/ID/过滤条件/身份绑定其中，非法或不匹配返回 400。票根按 completedAt/id 降序；房间按 startTime/id 升序。空结果 items=[]、total=0、nextCursor=null。
+- TaskListQuery 增加 `types?:TaskType[]`、`tags?:InterestTag[]`、`participation?:solo|group`、`recruitingOnly?:boolean`。线上数组逗号分隔，布尔严格 true/false；维度之间 AND，types/tags 内 OR；solo=minCapacity≤1，group=maxCapacity≥2。当前策展任务以多人为主，solo 可正常返回空态。TaskListDTO 的 total 是筛后数量；facets 是应用其他维度但排除自身维度后的各项计数，缺项填 0。
+- TaskDiscoveryDTO=`{task,activity}`，activity 由 A 聚合 recruitingRoomCount/nextRoom/footprintCount/latestCompletion，B 不再 N+1 请求每张卡的所有房间。最新完成动态记录实际最近提交成员；足迹数按房间票根计，不按人叠加。
+- RoomSummaryDTO=`{room,task,members,memberCount,seatsLeft,myMembership,latestFeedItem}`；members 仅 present。RoomDetailDTO 增加完整 task/myCheckIns/ticketRoomId/permissions，完整字段见 dto.ts；permissions 内 canJoin/canChat/canCheckIn/canComplete/canLeave/removableUserIds 是前台按钮依据，A 在写接口仍独立校验。
+- FeedQuery=`{after?,limit?}`（默认50，上限100）；无 after 返回最新 N 条、按时间/ID升序；有 after 返回严格其后的记录。FeedDTO=`{items,nextAfter,hasMore}`；无新增时保留传入 after，初始空房 nextAfter=null；hasMore 时立即继续拉取。游标不能只用毫秒时间，须包含唯一 ID。Demo 不增加复杂历史消息翻页功能。
+
+创建房间/消息/打卡/上传/完成使用 `Idempotency-Key`：客户端自动生成，用户重试同一操作时传 `{idempotencyKey: 原值}`。A 按 user+method+path+key 持久保存请求摘要和原始结果，重复返回原结果、不同 payload 返回 409。join/leave/remove 自身也幂等。客户端不自动重试写请求。B/C 的本地草稿只在成功后清空。
+
+### 错误与刷新
+
+| HTTP | code |
+| --- | --- |
+| 400 | VALIDATION_ERROR、EMPTY_COMPLETION（fieldErrors 可定位输入） |
+| 401 / 403 / 404 | UNAUTHENTICATED / FORBIDDEN、MEMBER_REMOVED / NOT_FOUND |
+| 409 | ROOM_FULL、ROOM_CLOSED、ALREADY_COMPLETED（再次打卡）、IDEMPOTENCY_CONFLICT |
+| 413 / 415 / 500 / 501 | UPLOAD_TOO_LARGE / UNSUPPORTED_IMAGE / INTERNAL_ERROR / NOT_IMPLEMENTED（仅阶段0占位） |
+
+客户端额外区分 NETWORK_ERROR/TIMEOUT/INVALID_RESPONSE；主动 AbortSignal 取消抛 AbortError，不弹网络错误。Query GET 只对网络/超时最多重试一次。失败在原操作位置呈现，不连发 Toast。401 调用 session.refresh；409 刷新房间/组队列表；打卡成功失效 room/feed；完成成功失效整个当前 identity scope（发现排序、我的票根、任务足迹、房内状态一并更新），再跳 settlement URL，结算可立即以返回 ticket 作 initialData。
+
+## 6. 设计 Token 与原语调用
+
+唯一色板/尺寸源在 `src/shared/styles/tokens.css`。实体内容 #FFF、画布 #F5F5F2、分组 #F2F2EE、线条 #E8E8E4；墨黑 #141416，次级 #767672，弱提示 #9E9E98，松绿 #2F7D5A 仅用于文档定义的功能状态。弱提示不承担关键动作信息。全局 tabular-nums、系统字体与 Lucide 1.5px，避免每页自行声明。
+
+四级文字为 28/18/15/12px，字重分别 600/600/400/500（长辅文可400），正文行高1.45。4/8pt 间距，页面20（窄屏16）、卡间12–16、同行元素最小12，左侧 min-width:0+truncate、按钮不缩。触控目标至少44px。
+
+圆角以几何为准：任务22；抽屉28/内边距16→内卡12；票根18/内边距8→图片10；胶囊选中层内缩5。原文示例的 28−16=16 与18−10=10算术不符，此处统一修正；结合用户最新意见，优先保持光学舒适与可维护性。
+
+| 组件（从 src/shared/ui 导入） | 调用与约束 |
+| --- | --- |
+| LiquidGlass | `shape="pill"|"card" density="regular"|"light"`；真实 blur(24px) saturate(1.55)+白色内高光+轻投影。不自带固定定位，由调用方定位悬浮控制。仅导航、筛选按钮、常驻任务卡、输入区、引导身份层、详情 CTA 使用；内容卡/票根/消息保持不透明。 |
+| FloatingTabBar | `hasActiveRooms` 显示微点；Shell 自动接 query。三个入口、独立悬浮胶囊、Motion layoutId 囊泡切换；只出现在三大 Tab 页面，不占聊天室输入区。 |
+| BottomSheet | `open/onClose/title/description?/size="half"|"tall"`。半屏64%、长列表82%，最高避开安全区；Radix 焦点陷阱/返回焦点/Escape/遮罩关闭，顶部抓手拖动跟随，位移>110px或向下速度>650且位移>24触发关闭；背景微缩.96。内容内部滚动，不与抓手拖拽争抢。 |
+| TicketStubCard | `ticket:TicketSummaryDTO`、`onOpen(roomId)`、`onUserClick(userId)`；双径向透明 mask 真缺口+虚线，首图/标题/短句/日期/片区/完成头像。输入必须已过滤未完成成员。不会添加任何占位头像或玻璃标签。 |
+| AvatarStack / Avatar | 使用 User 的 id/nickname/avatar；可点击版本具备44px触控面积，图片失败显示首字；`onUserClick={openUser}`。无重复注册弹层。 |
+| PillButton | `variant=primary|secondary|quiet`、`size=small|regular`、`busy`；44/48px、按压.97，创建和加入使用同一 small 规格。玻璃是外层悬浮材质，不给内容按钮默认上玻璃。 |
+| EmptyState | `title/description?/icon?/action?`；传 03 中既定口语文案，不使用一串技术状态码。 |
+| UserProfileSheet | 纯展示 `profile:UserProfileDTO|null`、tags、children；D 负责请求和票根墙，B/C 仅发 openUser 意图。 |
+
+Motion 参数统一 `ui/motion.ts` 的 press/selection/sheet/page；遵循 prefers-reduced-motion，模糊不支持或减少透明度时退化为实体白色。Ticket 的 `sharedTransition` 仅在当前选中卡启用，D 用 `heroIds.image/title(roomId)` 配对，避免列表同票根重复 layoutId；C 用 `heroIds.task(roomId)` 配对顶部浮层与打卡页。这些业务转场由各自 Track 实现。
+
+App Shell 手机满屏安全区，桌面在中性画布内居中430px、最大高932px，使用单一内部滚动区域；通过 visualViewport 适配 iOS/微信软键盘，缩放时保留浏览器放大行为。主内容为 Tab 留出 `--tab-clearance`；不要给业务页重复留两份底边，也不要用全浏览器 fixed 让浮层脱离手机视口。
+
+8 条红线逐项保留：玻璃仅控制层；无彩色渐变/霓虹；封面不堆标签；卡底条不挤按钮；创建不做巨型通栏；足迹抽屉不放转化；不显示结束时间/倒计时；无说教文案/弹窗轰炸。详情「我也想玩」仅在具体票根时间线的 footprints/profile 来源出现，调用 openSquad；主体页、足迹抽屉都不加它。
+
+## 7. 本地运行、验证与交付边界
+
+```sh
+nvm use                         # 建议 Node24；当前环境25也已验证
+npm ci
+cp .env.example .env            # 可选，无 Key 可启动
+npm run dev                     # 单服务 http://localhost:3000
+# /__ui 是公共 UI 检查页；主业务页面目前只是槽位
+npm run typecheck
+npm run check:boundaries
+npm test
+npx playwright install chromium webkit
+# Linux 缺系统依赖时：npx playwright install-deps chromium webkit
+npm run test:ui
+npm run build
+npm start                       # 同一个端口提供 SPA/API/本地图片
+curl http://localhost:3000/api/health
+```
+
+构建输出 `dist/client` + `dist/server/serve.js`；从仓库根运行，保留 production dependencies 与 `server/assets`。同一局域网手机可访问主机IP:3000；微信扫码演示时使用可达的 HTTPS 域名指向该端口，无微信 OAuth/SDK/地图 Key。私密 Key 仅服务端环境变量，禁止 VITE_ 前缀。
+
+生产备份与恢复要同时包含 SQLite 和 uploads；推荐停服后复制整个 LINKUS_DATA_DIR，再启动；WAL 模式不要在运行中只拷贝 .sqlite。`.data` 是当前开发默认，服务器正式持久数据可用 LINKUS_DATA_DIR 指向 `/var/lib/linkus`，本阶段不部署/不建立远端服务。
+
+阶段 1 A 必须补齐 4–5 体验用户、6 上海任务、4–5 开放房（同任务至少2房）、6–8 历史房间票根及多人节点图文，素材都本地化。B/C/D 在各自目录用类型化 fixture 或测试拦截暂代 API，不能把 fixture 混进共享 client 的成功降级，不能把阶段0的501当真实空社区。
+
+验证边界：Linux 无头 WebKit 可验证布局、手势、焦点与 CSS 声明，但本环境对最小 backdrop-filter 示例也不实际绘制模糊；最终 iOS 微信的光学材质与软键盘仍需真机验收，不能把桌面引擎测试当成真机验证。
+
+不预留邀请卡/仅邀请/重型IM/大字倒计时/前台结束时间/商业化核销/单条隐藏/评论区。阶段0的构建与原语验证不等同于阶段1完整产品10项验收；业务逻辑、SQLite表、种子、真实上传、地图与业务页面均留给各自 Track。
+
+阶段 0 实测记录（2026-12-06，Node v25.6.1）：`typecheck`、`check:boundaries`、前后端 `build` 均 exit 0；Vitest 8/8，Playwright Chromium/WebKit 共 8/8；npm audit 0 漏洞。实际启动生产产物后验证健康200、业务占位501、未知API/缺失图片404、非法JSON400、业务深链接200并成功渲染、Tab切换，以及生产不开放开发工坊。SQLite/Sharp 原生模块可加载；这不代表阶段1持久化/上传已经实现。

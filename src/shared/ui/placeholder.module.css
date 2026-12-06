@@ -1,0 +1,8 @@
+.city { padding: 4px 12px; border-radius: 999px; background: #eaeae5; font-size: 12px; color: var(--color-secondary); }
+.placeholder { padding: 28px; border: 1px solid var(--color-line); border-radius: 22px; background: #f8f8f5; }
+.outline { position: relative; height: 280px; border-radius: 12px; border: 1px solid var(--color-line); overflow: hidden; }
+.outline span { position: absolute; display: block; border: 1px solid var(--color-line); border-radius: 50%; width: 220px; height: 220px; left: -64px; top: 120px; }
+.outline span:nth-child(2) { left: 80px; top: 60px; width: 180px; height: 180px; }
+.outline span:nth-child(3) { left: 100px; top: -120px; width: 220px; height: 220px; }
+.line, .shortLine { margin-top: 24px; width: 68%; height: 8px; border-radius: 4px; background: var(--color-line); }
+.shortLine { width: 42%; margin-top: 12px; }
