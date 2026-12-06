@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Database from 'better-sqlite3';
 import express from 'express';
 import type { Server } from 'node:http';
 import { createServer } from 'node:http';
@@ -91,6 +92,7 @@ beforeEach(async () => {
   await serve();
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   closeStores();
   await stop(http);
   for (const server of extras.splice(0)) await stop(server);
@@ -99,7 +101,66 @@ afterEach(async () => {
 });
 
 describe('Track A core rules over real HTTP and SQLite', () => {
-  it('grants new users only the early badge and computes seed users’ badges from their own completions', async () => {
+  it('serves recent GET requests without acquiring a write lock while another connection holds BEGIN IMMEDIATE', async () => {
+    const client = new Client(), user = await client.onboard();
+    const { room } = await client.room();
+    const store = getStore(), writer = new Database(path.join(root, 'linkus.sqlite'));
+    store.sweep();
+    store.db.pragma('busy_timeout = 0');
+    try {
+      writer.exec('BEGIN IMMEDIATE');
+      const paths = ['/health', '/session', '/tasks', `/users/${user.id}`, `/rooms/${room.id}`, `/rooms/${room.id}/feed`];
+      const responses = await Promise.all(paths.map(url => client.call('GET', url)));
+      expect(responses.map(response => response.status)).toEqual(paths.map(() => 200));
+    } finally {
+      if (writer.inTransaction) writer.exec('ROLLBACK');
+      writer.close();
+      store.db.pragma('busy_timeout = 5000');
+    }
+  });
+
+  it('handles 15 concurrent onboarding, discovery, shared-room chat and feed clients across 120 requests without errors', async () => {
+    const host = new Client(); await host.onboard('并发测试房主');
+    const { room } = await host.room('suzhou-postcard');
+    const clients = Array.from({ length: 15 }, () => new Client());
+    const responses: { status: number; error: ApiFailure['error'] | undefined }[] = [];
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const request = async <T>(client: Client, method: string, url: string, body?: unknown) => {
+      const response = await client.call<T>(method, url, body);
+      responses.push({ status: response.status, error: response.error });
+      expect(response.status).toBe(method === 'POST' && !url.endsWith('/join') ? 201 : 200);
+      return response.data;
+    };
+    const content = (index: number) => `并发朋友 ${index} 已到达`;
+    const runs = await Promise.allSettled(clients.map(async (client, index) => {
+      const { user } = await request<SessionDTO>(client, 'POST', '/session', {
+        nickname: `并发朋友${index}`, avatar: '/seed/avatar_aman.webp', interestTags: ['walk', 'photo'],
+      });
+      expect((await request<TaskListDTO>(client, 'GET', '/tasks')).total).toBe(9);
+      await request<RoomDetailDTO>(client, 'POST', `/rooms/${room.id}/join`, {});
+      await request(client, 'POST', `/rooms/${room.id}/messages`, { content: content(index) });
+      let cursor: string | null = null;
+      for (let poll = 0; poll < 3; poll++) {
+        const feed: FeedDTO = await request(client, 'GET', `/rooms/${room.id}/feed${cursor ? `?after=${encodeURIComponent(cursor)}` : ''}`);
+        if (poll === 0) expect(feed.items.some(item => item.kind === 'text' && item.userId === user!.id && item.content === content(index))).toBe(true);
+        cursor = feed.nextAfter;
+      }
+    }));
+    expect(runs.filter(run => run.status === 'rejected')).toEqual([]);
+    await Promise.all(clients.map(async client => {
+      const feed = await request<FeedDTO>(client, 'GET', `/rooms/${room.id}/feed`);
+      expect(feed.items.filter(item => item.kind === 'text').map(item => item.content).sort())
+        .toEqual(clients.map((_, index) => content(index)).sort());
+    }));
+    expect(getStore().members(room.id)).toHaveLength(16);
+    expect(new Set(clients.map(client => client.cookie)).size).toBe(15);
+    expect(responses).toHaveLength(120);
+    expect(responses.filter(response => response.status >= 500 || response.error)).toEqual([]);
+    expect(errors.mock.calls.flat().map(String).join('\n')).not.toMatch(/SQLITE_BUSY|database is locked/i);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('grants new users only the early badge and computes seed users’ badges from their own records', async () => {
     const client = new Client();
     const user = await client.onboard();
     const memberships = getStore().all('SELECT * FROM room_members ORDER BY roomId,userId');
@@ -127,7 +188,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect(lin.ticketCount).toBe(2);
     expect(lin.badges?.map(({ id, current, tier }) => [id, current, tier])).toEqual([
       ['photo-places', 5, 2], ['categories', 4, 2], ['early-explorer', 1, 1], ['places', 2, 1],
-      ['anywhere', 1, 1], ['companions', 3, 1], ['creator', 1, 1], ['routes', 0, 0],
+      ['anywhere', 1, 1], ['companions', 3, 1], ['creator', 2, 1], ['routes', 0, 0],
     ]);
   });
 
@@ -154,12 +215,16 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect((await badges()).find(badge => badge.id === 'routes')).toMatchObject({ current: 6, tier: 3 });
   });
 
-  it('counts creator progress only after personally completing hosted rooms, including published tasks', async () => {
+  it('grants creator progress immediately for hosted rooms and published tasks without granting completion badges', async () => {
     const client = new Client(), other = new Client();
     const user = await client.onboard(), otherUser = await other.onboard('另一位朋友');
     const first = await client.room();
     const profile = async (id = user.id) => (await client.call<UserProfileDTO>('GET', `/users/${id}`)).data.badges!;
-    expect((await profile()).filter(badge => badge.tier > 0)).toHaveLength(1);
+    expect((await profile()).filter(badge => badge.tier > 0).map(badge => badge.id)).toEqual(['early-explorer', 'creator']);
+    expect((await profile()).find(badge => badge.id === 'creator')).toMatchObject({ current: 1, tier: 1 });
+    expect((await client.call<UserProfileDTO>('GET', `/users/${user.id}`)).data.ticketCount).toBe(0);
+    await other.call('POST', `/rooms/${first.room.id}/join`, {});
+    expect((await profile(otherUser.id)).find(badge => badge.id === 'creator')).toMatchObject({ current: 0, tier: 0 });
     await client.call('POST', `/rooms/${first.room.id}/complete`, { checkIn: check() });
     expect((await profile()).find(badge => badge.id === 'creator')).toMatchObject({ current: 1, tier: 1 });
     expect((await profile(otherUser.id)).find(badge => badge.id === 'creator')).toMatchObject({ current: 0, tier: 0 });
@@ -168,10 +233,11 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     const published = await client.call<CreateTaskResultDTO>('POST', '/tasks', input, headers);
     expect(published.status).toBe(201);
     await client.call('POST', '/tasks', input, headers);
-    expect((await profile()).find(badge => badge.id === 'creator')).toMatchObject({ current: 1, tier: 1 });
+    expect((await profile()).find(badge => badge.id === 'creator')).toMatchObject({ current: 2, tier: 1 });
     await client.call('POST', `/rooms/${published.data.room.id}/complete`, { checkIn: check('窗外的记录', [], null) });
     expect((await profile()).find(badge => badge.id === 'creator')).toMatchObject({ current: 2, tier: 1 });
     const third = await client.room();
+    expect((await profile()).find(badge => badge.id === 'creator')).toMatchObject({ current: 3, tier: 2 });
     await client.call('POST', `/rooms/${third.room.id}/complete`, { checkIn: check() });
     expect((await profile()).find(badge => badge.id === 'creator')).toMatchObject({ current: 3, tier: 2 });
   });
@@ -840,9 +906,13 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     await b.call('POST', `/rooms/${room.id}/complete`, { checkIn: check('后到的晚霞') });
     expect(getStore().room(room.id).autoCloseAt).toBe(first.autoCloseAt);
     getStore().db.prepare('UPDATE rooms SET autoCloseAt = ? WHERE id = ?').run(iso(Date.now() - 1), room.id);
-    const closed = await a.call<RoomDetailDTO>('GET', `/rooms/${room.id}`);
-    expect(closed.data.room.status).toBe('closed');
+    // Read-side lifecycle scans may lag by up to 10 seconds; writes still enforce expiry immediately.
+    expect((await a.call<RoomDetailDTO>('GET', `/rooms/${room.id}`)).data.room.status).not.toBe('closed');
     expect((await a.call('POST', `/rooms/${room.id}/messages`, { content: '迟到的消息' })).error.code).toBe('ROOM_CLOSED');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000);
+    const closed = await a.call<RoomDetailDTO>('GET', `/rooms/${room.id}`);
+    clock.mockRestore();
+    expect(closed.data.room.status).toBe('closed');
     expect((await a.call('POST', `/rooms/${room.id}/check-ins`, check())).error.code).toBe('ROOM_CLOSED');
     expect((await a.call('GET', `/tickets/${room.id}`)).status).toBe(200);
     const other = (await a.room()).room.id;

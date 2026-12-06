@@ -44,7 +44,7 @@ export function createApiRouter(options: { assistant?: AssistantOptions } = {}):
     res.locals.requestId ??= randomUUID();
     res.setHeader('Cache-Control', 'no-store');
     sameOrigin(req);
-    store.sweep();
+    store.maybeSweep();
     res.locals.user = sessions.current(req);
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !(req.method === 'POST' && req.path === endpoints.createSession.path)) me(res);
     next();
@@ -96,7 +96,7 @@ export function createApiRouter(options: { assistant?: AssistantOptions } = {}):
   route('profile', (req, res) => {
     const user = store.user(param(req, 'userId'));
     const ticketRooms = store.userTicketRooms(user.id);
-    const hostedRoomCount = ticketRooms.filter(room => store.room(room.id).hostUserId === user.id).length;
+    const hostedRoomCount = store.one<{ count: number }>('SELECT count(*) AS count FROM rooms WHERE hostUserId = ?', user.id)!.count;
     return send(res, { user, joinedDays: Math.max(1, Math.floor((Date.now() - Date.parse(user.joinedAt)) / DAY) + 1),
       ticketCount: ticketRooms.length,
       badges: calculateBadges(user.id, ticketRooms.map(room => store.ticket(room.id)), hostedRoomCount) } satisfies UserProfileDTO);

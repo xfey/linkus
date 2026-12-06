@@ -16,6 +16,7 @@ export class Store {
   readonly cursorSecret: string;
   readonly timer: ReturnType<typeof setInterval>;
   readonly onClose = new Set<() => void>();
+  private lastSweepAt = 0;
   closed = false;
   constructor(readonly dataDir: string) {
     this.db = openDatabase(dataDir);
@@ -35,6 +36,10 @@ export class Store {
     return this.db.transaction(() => { this.sweepInside(); return fn(); }).immediate();
   }
   sweep(now = Date.now()) { this.db.transaction(() => this.sweepInside(now)).immediate(); }
+  maybeSweep(minIntervalMs = 10_000) {
+    if (Date.now() - this.lastSweepAt < minIntervalMs) return;
+    this.sweep();
+  }
   private sweepInside(now = Date.now()) {
     const time = iso(now);
     for (const room of this.all<Room>("SELECT * FROM rooms WHERE status != 'closed' AND autoCloseAt <= ?", time)) {
@@ -43,6 +48,7 @@ export class Store {
     }
     this.db.prepare("UPDATE rooms SET status = 'active' WHERE status = 'recruiting' AND startTime <= ?").run(time);
     this.db.prepare('DELETE FROM sessions WHERE expiresAt <= ?').run(time);
+    this.lastSweepAt = Date.now();
   }
   close() {
     if (this.closed) return;

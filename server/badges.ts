@@ -1,7 +1,7 @@
 import type { BadgeProgressDTO, TicketCard } from '../shared/contracts';
 
-/** Pure projection of tickets the user personally completed; never grants shared seed history. */
-export function calculateBadges(userId: string, tickets: readonly TicketCard[], completedHostedRoomCount: number): BadgeProgressDTO[] {
+/** Personal completions drive activity badges; hosted rooms grant creator progress immediately. */
+export function calculateBadges(userId: string, tickets: readonly TicketCard[], hostedRoomCount: number): BadgeProgressDTO[] {
   const completed = [...new Map(tickets.filter(ticket => ticket.completedMembers.some(member => member.user.id === userId && member.completedAt))
     .map(ticket => [ticket.roomId, ticket])).values()];
   const tasks = new Set(completed.map(ticket => ticket.task.id));
@@ -18,7 +18,7 @@ export function calculateBadges(userId: string, tickets: readonly TicketCard[], 
       current: completed.reduce((sum, ticket) => sum + ticket.timelineCheckIns.reduce((photos, checkIn) => photos + checkIn.images.length, 0), 0) },
     { id: 'anywhere', name: '天涯共此时', icon: 'globe.europe.africa.png', condition: '完成不限地点共时任务', targets: [1, 3, 6], current: completed.filter(ticket => ticket.task.type === 'anywhere').length },
     { id: 'companions', name: '一路同行', icon: 'person.2.png', condition: '与不同队友共同完成任务', targets: [2, 6, 15], current: companions.size },
-    { id: 'creator', name: '新玩法发起人', icon: 'paperplane.png', condition: '发起新玩法或发起新队伍', targets: [1, 3, 6], current: completedHostedRoomCount },
+    { id: 'creator', name: '新玩法发起人', icon: 'paperplane.png', condition: '发起新玩法或发起新队伍', targets: [1, 3, 6], current: hostedRoomCount },
     { id: 'categories', name: '多面视角', icon: 'square.grid.2x2.png', condition: '体验不同兴趣主题的微任务', targets: [2, 4, 6], current: tags.size },
   ];
   return badges.map(badge => ({ ...badge,
