@@ -24,7 +24,7 @@ export function TaskCard({ item, eager = false }: { item: TaskDiscoveryDTO; eage
         </div>
         <TaskMeta task={task} />
       </div>
-      <PillButton size="small" onClick={() => openSquad(task.id)}>参加</PillButton>
+      <PillButton variant="tinted" size="small" onClick={() => openSquad(task.id)}>参加</PillButton>
     </div>
   </article>;
 }

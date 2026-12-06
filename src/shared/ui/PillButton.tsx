@@ -5,7 +5,7 @@ import { springs } from './motion';
 import { cx } from './cx';
 import styles from './primitives.module.css';
 
-export interface PillButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> { children?: ReactNode; variant?: 'primary' | 'secondary' | 'quiet'; size?: 'small' | 'regular'; busy?: boolean }
+export interface PillButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> { children?: ReactNode; variant?: 'primary' | 'tinted' | 'secondary' | 'quiet'; size?: 'small' | 'regular'; busy?: boolean }
 export function PillButton({ variant = 'primary', size = 'regular', busy = false, disabled, className, children, ...props }: PillButtonProps) {
   const reduce = useReducedMotion();
   return <motion.button type="button" {...props} disabled={disabled || busy} aria-busy={busy || undefined}

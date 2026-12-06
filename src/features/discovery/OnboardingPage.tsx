@@ -62,7 +62,6 @@ export function OnboardingPage() {
         return <motion.button key={interest.id} type="button" className={styles.interest}
           aria-label={interest.label} aria-pressed={selected} disabled={busy || (!selected && tags.length === 4)}
           whileTap={reduce ? undefined : { scale: .97 }} transition={springs.selection}
-          animate={{ backgroundColor: selected ? 'var(--color-ink)' : 'var(--color-surface)', color: selected ? 'var(--color-surface)' : 'var(--color-ink)' }}
           onClick={() => setTags(current => selected ? current.filter(id => id !== interest.id) : [...current, interest.id])}>
           <span className={styles.interestIcon}><Icon size={21} aria-hidden="true" /></span>
           {selected && <motion.span className={styles.check} initial={reduce ? false : { scale: .5 }} animate={{ scale: 1 }} transition={springs.selection}><Check size={10} aria-hidden="true" /></motion.span>}

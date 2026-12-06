@@ -184,7 +184,7 @@ npm run build
 
 ## 6. 设计 Token 与原语调用
 
-唯一色板/尺寸源在 `src/shared/styles/tokens.css`。实体内容 #FFF、画布 #F5F5F2、分组 #F2F2EE、线条 #E8E8E4；墨黑 #141416，次级 #767672，弱提示 #9E9E98，松绿 #2F7D5A 仅用于文档定义的功能状态。弱提示不承担关键动作信息。全局 tabular-nums、系统字体与 Lucide 1.5px，避免每页自行声明。
+唯一色板/尺寸源在 `src/shared/styles/tokens.css`，当前为 02 中的暖亚麻 × 复古松绿体系：画布 #F7F5F0、桌面 #EFECE5、白卡、暖组底与暖细描边；暖炭墨只用于文字。主要 CTA 使用实色松绿 #2E6F56，重复操作和选中态使用柔雾 #E7F2EC；暖白玻璃与地图色也统一取 Token。弱提示不承担关键动作信息。全局 tabular-nums、系统字体与 Lucide 1.5px。
 
 四级文字为 28/18/15/12px，字重分别 600/600/400/500（长辅文可400），正文行高1.45。4/8pt 间距，页面20（窄屏16）、卡间12–16、同行元素最小12，左侧 min-width:0+truncate、按钮不缩。触控目标至少44px。
 
@@ -197,7 +197,7 @@ npm run build
 | BottomSheet | `open/onClose/title/description?/size="half"|"tall"`。半屏64%、长列表82%，最高避开安全区；Radix 焦点陷阱/返回焦点/Escape/遮罩关闭，顶部抓手拖动跟随，位移>110px或向下速度>650且位移>24触发关闭；背景微缩.96。内容内部滚动，不与抓手拖拽争抢。 |
 | TicketStubCard | `ticket:TicketSummaryDTO`、`onOpen(roomId)`、`onUserClick(userId)`；双径向透明 mask 真缺口+虚线，首图/标题/短句/日期/片区/完成头像。输入必须已过滤未完成成员。不会添加任何占位头像或玻璃标签。 |
 | AvatarStack / Avatar | 使用 User 的 id/nickname/avatar；可点击版本具备44px触控面积，图片失败显示首字；`onUserClick={openUser}`。无重复注册弹层。 |
-| PillButton | `variant=primary|secondary|quiet`、`size=small|regular`、`busy`；44/48px、按压.97，创建和加入使用同一 small 规格。玻璃是外层悬浮材质，不给内容按钮默认上玻璃。 |
+| PillButton | `variant=primary|tinted|secondary|quiet`、`size=small|regular`、`busy`；44/48px、按压.97，创建和加入使用同一 small 规格。玻璃是外层悬浮材质，不给内容按钮默认上玻璃。 |
 | EmptyState | `title/description?/icon?/action?`；传 03 中既定口语文案，不使用一串技术状态码。 |
 | UserProfileSheet | 纯展示 `profile:UserProfileDTO|null`、tags、children；D 负责请求和票根墙，B/C 仅发 openUser 意图。 |
 
@@ -205,7 +205,7 @@ Motion 参数统一 `ui/motion.ts` 的 press/selection/sheet/page；遵循 prefe
 
 App Shell 手机满屏安全区，桌面在中性画布内居中430px、最大高932px，使用单一内部滚动区域；通过 visualViewport 适配 iOS/微信软键盘，缩放时保留浏览器放大行为。主内容为 Tab 留出 `--tab-clearance`；不要给业务页重复留两份底边，也不要用全浏览器 fixed 让浮层脱离手机视口。
 
-8 条红线逐项保留：玻璃仅控制层；无彩色渐变/霓虹；封面不堆标签；卡底条不挤按钮；创建不做巨型通栏；足迹抽屉不放转化；不显示结束时间/倒计时；无说教文案/弹窗轰炸。详情「我也想玩」仅在具体票根时间线的 footprints/profile 来源出现，调用 openSquad；主体页、足迹抽屉都不加它。
+8 条红线逐项保留：玻璃仅控制层；无多色渐变/霓虹（主 CTA 仅允许规范内松绿微光泽）；封面不堆标签；卡底条不挤按钮；创建不做巨型通栏；足迹抽屉不放转化；不显示结束时间/倒计时；无说教文案/弹窗轰炸。详情「我也想玩」仅在具体票根时间线的 footprints/profile 来源出现，调用 openSquad；主体页、足迹抽屉都不加它。
 
 ### 阶段 3 交互选点与视觉减法（历史；地图与底条已由阶段 4 替代）
 
@@ -275,4 +275,6 @@ HTTP 入口 `createHttpApp` 设置 `app.set('trust proxy', 1)`；单层反代需
 
 本环境 Carto @2x 实测返回 HTTP 200 的 256px “API KEY REQUIRED” 占位图，已依据预期 512px 尺寸识别并自动回退；最终三处均展示真实标准 OpenStreetMap 上海路网。回退在 Leaflet 当前瓦片回调结束后执行，避免同步移除图层产生悬空引用。保留浏览器 Referer、正常缓存与版权角标，不抓取离线瓦片。
 
-全套 11 张截图与 `verification.json`、复验脚本保存于 `/home/ubuntu/.gemini/antigravity-cli/brain/e5e68faa-9132-48a8-a1c6-7b82bd506ec2/scratch/stage4-screenshots/`；03 为原 390×844 视口逐屏拼接长图，包含全部 9 任务，11 为 1280×860 桌面居中预览。01 在选中动画结束、昵称聚焦时拍摄。生产服务和 Chromium 已通过 finally / trap 清理。10 张封面合计 783.6 KiB，5 张头像合计 71.4 KiB，原始 PNG 未入 Git。
+阶段 4 初版导出 11 张截图至 `/home/ubuntu/.gemini/antigravity-cli/brain/e5e68faa-9132-48a8-a1c6-7b82bd506ec2/scratch/stage4-screenshots/`。10 张封面合计 783.6 KiB，5 张头像合计 71.4 KiB，原始 PNG 未入 Git。
+
+配色升级实测（2026-12-06）：暖亚麻、实色松绿主 CTA、柔雾松绿二级操作与选中态均通过共享 Token 实现，`PillButton` 增加 `tinted`；地图路线 / 标记也读取同一色板，保留已定稿的低饱和底图。`typecheck`、`check:boundaries`、27/27 单测及加锁生产构建通过。单服务 `PORT=3202 LINKUS_DATA_DIR=/tmp/linkus-stage4-e2e` 与单 Chromium 完成真实后端闭环及 23 项默认 / 按压配色断言，console / page / HTTP 错误为 0。最新 14 张截图覆盖并扩充上述目录，附 `verification.json` 和复验脚本；03 是原 390×844 视口逐屏拼接的九任务长图，11 为 1280×860 桌面预览，12–14 补充个人档案、筛选与发布表单。服务和浏览器通过 finally / trap 清理。

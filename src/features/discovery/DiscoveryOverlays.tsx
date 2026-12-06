@@ -65,7 +65,7 @@ function RoomCard({ summary, pending, disabled, onJoin, onUser, error }: {
           <span className={styles.seats}>{!full && !closed && <i aria-hidden="true" />}{full ? `${summary.memberCount}人` : `差 ${summary.seatsLeft} 人`}</span>
         </div>
       </div>
-      <PillButton size="small" busy={pending} disabled={disabled || (!present && (blocked || full || closed))} onClick={onJoin}>
+      <PillButton variant="tinted" size="small" busy={pending} disabled={disabled || (!present && (blocked || full || closed))} onClick={onJoin}>
         {present ? '进入' : closed ? '已结束' : blocked ? '无法加入' : full ? '已满' : '加入'}
       </PillButton>
     </div>
@@ -212,7 +212,7 @@ function SquadSheet({ taskId, open }: { taskId: string; open: boolean }) {
                 </select><ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
               </label>
             </div>
-            <PillButton type="submit" size="small" busy={pending === 'create'} disabled={busy}>创建</PillButton>
+            <PillButton variant="tinted" type="submit" size="small" busy={pending === 'create'} disabled={busy}>创建</PillButton>
           </div>
           {timeError && <p className={styles.fieldError} id={`time-error-${taskId}`} role="alert">{timeError}</p>}
           <label className={styles.noteField}><span className="sr-only">碰头小提示（选填）</span>

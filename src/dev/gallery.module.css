@@ -12,7 +12,7 @@
 .sectionHeading h2 { font-size: 17px; }
 .actions, .sheetActions { display: flex; gap: 12px; flex-wrap: wrap; }
 .actions > button { padding-left: 18px; padding-right: 18px; }
-.sheetSample { border-radius: var(--radius-sheet-child); background: #fff; padding: 16px; margin-bottom: 16px; }
+.sheetSample { border-radius: var(--radius-sheet-child); background: var(--color-surface); padding: 16px; margin-bottom: 16px; }
 .sheetSample > p { margin-top: 8px; }
 .sheetSample input { width: 100%; margin-top: 16px; border: 1px solid var(--color-line); background: var(--color-group); border-radius: 8px; padding: 12px; font-size: 16px; }
 .sheetActions { margin: 20px 0; }

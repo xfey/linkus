@@ -55,7 +55,7 @@ function ProfileForm({ user }: { user: User }) {
       </fieldset>
       <label className={styles.nicknameLabel} htmlFor="profile-nickname">昵称<input id="profile-nickname" value={nickname} onChange={event => setNickname(event.target.value)} maxLength={LIMITS.nicknameLength} required autoComplete="nickname" disabled={busy} /></label>
       <fieldset disabled={busy} className={styles.formGroup}><legend>兴趣 <span className="meta">挑 2–4 个</span></legend>
-        <div className={styles.interestChoices}>{catalog.data?.interests.map(interest => <PillButton key={interest.id} variant={tags.includes(interest.id) ? 'primary' : 'secondary'} size="small" aria-pressed={tags.includes(interest.id)} disabled={!tags.includes(interest.id) && tags.length >= 4} onClick={() => {
+        <div className={styles.interestChoices}>{catalog.data?.interests.map(interest => <PillButton key={interest.id} variant={tags.includes(interest.id) ? 'tinted' : 'secondary'} size="small" aria-pressed={tags.includes(interest.id)} disabled={!tags.includes(interest.id) && tags.length >= 4} onClick={() => {
           setValidation(null);
           setTags(current => current.includes(interest.id) ? current.filter(id => id !== interest.id) : [...current, interest.id]);
         }}>{interest.label}</PillButton>)}</div>

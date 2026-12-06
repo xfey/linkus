@@ -115,7 +115,7 @@ export function ShanghaiMapView(props: MapProps) {
       else map.fitBounds(L.latLngBounds(points), { paddingTopLeft: [32, 52], paddingBottomRight: [32, 30], maxZoom: 16, animate: false });
       fitted.current = true;
     }
-    if (!line.current) line.current = L.polyline([], { color: '#91b6a1', weight: 3, opacity: .8, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(map);
+    if (!line.current) line.current = L.polyline([], { color: 'var(--color-map-route)', weight: 3, opacity: .8, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(map);
     line.current.setLatLngs(points.length > 1 ? points : []);
     for (const [id, marker] of markers.current) if (!steps.some(step => step.id === id)) { marker.remove(); markers.current.delete(id); }
     steps.forEach((step, index) => {

@@ -1,24 +1,24 @@
-.mapFrame { position: relative; width: 100%; height: 232px; overflow: hidden; border-radius: 18px; isolation: isolate; background: #fcfdfa; }
+.mapFrame { position: relative; width: 100%; height: 232px; overflow: hidden; border-radius: 18px; isolation: isolate; background: var(--color-map-canvas); }
 .mapFrame[data-mode='preview'] { height: 148px; border-radius: 16px; }
 .mapFrame[data-mode='pick'] { height: 236px; }
-.map { width: 100%; height: 100%; background: #fcfdfa; font-family: inherit; touch-action: none; }
+.map { width: 100%; height: 100%; background: var(--color-map-canvas); font-family: inherit; touch-action: none; }
 .map :global(.leaflet-tile-pane) { filter: saturate(.28) contrast(.6) brightness(1.14); opacity: .4; }
 .mapFrame[data-source='osm'] .map :global(.leaflet-tile-pane) { opacity: .24; }
-.map :global(.leaflet-control-attribution) { font-family: inherit; font-size: 9px; line-height: 1.6; background: rgb(245 245 242 / 80%); color: #777d76; border-radius: 5px 0 0; padding: 1px 5px; }
-.map :global(.leaflet-control-attribution a) { color: #66716a; }
+.map :global(.leaflet-control-attribution) { font-family: inherit; font-size: 9px; line-height: 1.6; background: var(--color-map-attribution); color: var(--color-secondary); border-radius: 5px 0 0; padding: 1px 5px; }
+.map :global(.leaflet-control-attribution a) { color: var(--color-secondary); }
 .map :global(.leaflet-marker-icon) { outline: none; }
 .marker { background: none; border: 0; }
-.marker svg { width: 44px; height: 56px; overflow: visible; filter: drop-shadow(0 1px 3px rgb(62 95 78 / 8%)); }
-.marker svg > :first-child { fill: white; stroke: #a8c1b2; stroke-width: 1.5; }
-.marker text { fill: #252925; font: 600 12px system-ui; }
-.selectedMarker svg { filter: drop-shadow(0 3px 6px rgb(20 20 22 / 16%)); }
-.selectedMarker svg > :first-child { fill: #202622; stroke: white; stroke-width: 1.6; }
-.selectedMarker text, .doneMarker text { fill: white; }
-.doneMarker:not(.selectedMarker) svg > :first-child { fill: #4d876b; stroke: white; }
-.marker .tick { fill: none; stroke: white; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.marker:focus-visible svg { filter: drop-shadow(0 0 4px #4d876b); }
+.marker svg { width: 44px; height: 56px; overflow: visible; filter: drop-shadow(0 1px 3px var(--color-pine-border)); }
+.marker svg > :first-child { fill: var(--color-surface); stroke: var(--color-map-marker-line); stroke-width: 1.5; }
+.marker text { fill: var(--color-ink); font: 600 12px system-ui; }
+.selectedMarker svg { filter: drop-shadow(0 3px 6px var(--color-map-halo)); }
+.selectedMarker svg > :first-child { fill: var(--color-pine); stroke: var(--color-surface); stroke-width: 1.6; }
+.selectedMarker text, .doneMarker text { fill: var(--color-surface); }
+.doneMarker:not(.selectedMarker) svg > :first-child { fill: var(--color-pine); stroke: var(--color-surface); }
+.marker .tick { fill: none; stroke: var(--color-surface); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.marker:focus-visible svg { filter: drop-shadow(0 0 4px var(--color-pine)); }
 .mapFrame[data-mode='preview'] .marker { cursor: default; }
-.mapNotice { position: absolute; left: 12px; top: 10px; z-index: 1000; font-size: 11px; color: #777d76; background: rgb(255 255 255 / 90%); border-radius: 10px; padding: 4px 8px; pointer-events: none; }
+.mapNotice { position: absolute; left: 12px; top: 10px; z-index: 1000; font-size: 11px; color: var(--color-secondary); background: var(--color-glass-opaque); border-radius: 10px; padding: 4px 8px; pointer-events: none; }
 .picker { min-width: 0; }
 .stationNames { margin-top: 8px; }
 .stationRow { display: flex; align-items: center; min-height: 44px; border-bottom: 1px solid var(--color-line); }
@@ -27,7 +27,7 @@
 .stationRow[data-selected='true'] label > span { color: var(--color-pine); }
 .stationRow input { width: 100%; min-height: 44px; border: 0; border-radius: 4px; padding: 0; background: transparent; font-size: 14px; }
 .stationRow input:focus { outline: none; }
-.stationRow:focus-within { border-bottom-color: #93a799; }
+.stationRow:focus-within { border-bottom-color: var(--color-pine); }
 .stationRow button { color: var(--color-secondary); }
 .stationRow button:disabled { opacity: .2; }
 .addStation { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; margin: 4px auto 0; padding: 0 12px; border: 0; background: transparent; color: var(--color-secondary); font-size: 12px; }

@@ -19,7 +19,7 @@
 .timeDisplay { display: flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 12px; min-width: 0; }
 .timeDisplay > span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .timeField input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.timeField:focus-within { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+.timeField:focus-within { outline: 2px solid var(--color-pine); outline-offset: 3px; }
 .timeField:has(input:disabled) { opacity: .5; }
 .capacityField { position: relative; flex: none; }
 .capacityField > svg { position: absolute; right: 10px; top: 15px; color: var(--color-secondary); pointer-events: none; }
