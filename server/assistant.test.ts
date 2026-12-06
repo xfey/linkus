@@ -119,6 +119,8 @@ describe('execution assistant', () => {
 
   it('migrates a version 1 feed without losing rows or indexes and remains idempotent', () => {
     const id = room(); talk(id); check(id); store.atomic(() => rooms.complete(id, 'demo-aman', {}));
+    // The v1 fixture predates assistant messages, including the newer seed hints.
+    store.db.prepare("DELETE FROM feed WHERE kind = 'assistant'").run();
     const tables = ['users', 'rooms', 'room_members', 'check_ins', 'feed', 'ticket_memories', 'idempotency'];
     const snapshot = () => tables.map(table => store.all(`SELECT * FROM ${table} ORDER BY rowid`));
     const before = snapshot();

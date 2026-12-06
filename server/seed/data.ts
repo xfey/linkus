@@ -284,4 +284,23 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
     }
     db.prepare("INSERT INTO metadata VALUES ('seed:real-tickets:v6',?)").run(iso(now));
   }).immediate();
+  // Shared by fresh initialization and upgrades; only append to active seed rooms.
+  db.transaction(() => {
+    if (db.prepare("SELECT 1 FROM metadata WHERE key = 'seed:active-ai-hint:v7'").get()) return;
+    for (const [roomId, content] of [
+      ['room-suzhou-now', '已有第一格，剩下两张可以补中景和细节。'],
+      ['room-wish-now', '认领心愿后拍张现场回执照发群里。'],
+    ] as const) {
+      // Seeding runs before the lifecycle sweep, so also skip overdue rooms.
+      if (!db.prepare(`SELECT 1 FROM rooms WHERE id = ? AND status = 'active'
+        AND (autoCloseAt IS NULL OR autoCloseAt > ?)
+        AND EXISTS (SELECT 1 FROM check_ins WHERE roomId = rooms.id)
+        AND NOT EXISTS (SELECT 1 FROM feed WHERE roomId = rooms.id AND kind = 'assistant')`)
+        .get(roomId, iso(now))) continue;
+      const latest = db.prepare('SELECT createdAt FROM feed WHERE roomId = ? ORDER BY createdAt DESC,id DESC LIMIT 1')
+        .get(roomId) as { createdAt: string } | undefined;
+      feed(roomId, null, latest ? Date.parse(latest.createdAt) + 1 : now, { kind: 'assistant', content });
+    }
+    db.prepare("INSERT INTO metadata VALUES ('seed:active-ai-hint:v7',?)").run(iso(now));
+  }).immediate();
 }
