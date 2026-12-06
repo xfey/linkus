@@ -1,0 +1,440 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import express from 'express';
+import type { Server } from 'node:http';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import path from 'node:path';
+import sharp from 'sharp';
+import type { ApiFailure, ApiSuccess, CatalogDTO, CheckInResultDTO, CompleteResultDTO, FeedDTO, MemoryResultDTO, Page, RoomDetailDTO, RoomSummaryDTO, SessionDTO, Task, TaskListDTO, TicketCard, TicketSummaryDTO, UploadedImageDTO, User, UserProfileDTO } from '../shared/contracts';
+import { INTEREST_IDS, LIMITS } from '../shared/contracts';
+import { createApiRouter } from './index';
+import { DAY, iso } from './db';
+import { closeStores, getStore } from './store';
+
+let root: string;
+let origin: string;
+let http: Server;
+const extras: Server[] = [];
+let originalEnv: NodeJS.ProcessEnv;
+class Client {
+  cookie = '';
+  async call<T = unknown>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}) {
+    const response = await fetch(`${origin}/api${url}`, { method, headers: { ...(method === 'GET' ? {} : { origin }),
+      ...(this.cookie ? { cookie: this.cookie } : {}), ...(body === undefined || body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...headers },
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body) });
+    const setCookie = response.headers.get('set-cookie');
+    if (setCookie) this.cookie = setCookie.split(';')[0]!;
+    const json = await response.json() as ApiSuccess<T> & ApiFailure;
+    expect(json.meta.requestId).toBeTruthy();
+    return { status: response.status, data: json.data, error: json.error, json, setCookie };
+  }
+  async onboard(name = '测试朋友') {
+    const result = await this.call<SessionDTO>('POST', '/session', { nickname: name, avatar: '/seed/avatar_aman.webp', interestTags: ['walk', 'photo'] });
+    expect(result.status).toBe(201);
+    return result.data.user!;
+  }
+  async switch(userId: string) {
+    const result = await this.call<SessionDTO>('PUT', '/session/identity', { userId });
+    expect(result.status).toBe(200);
+    return result.data.user!;
+  }
+  async room(taskId = 'suzhou-sunset', capacity = 4) {
+    const result = await this.call<RoomDetailDTO>('POST', '/rooms', { taskId, capacity, startTime: iso(Date.now() + 3_600_000), meetupNote: '桥边见' });
+    expect(result.status).toBe(201);
+    return result.data;
+  }
+  async image(buffer: Uint8Array, key?: string, mime = 'image/png') {
+    const form = new FormData();
+    form.append('image', new Blob([new Uint8Array(buffer)], { type: mime }), '../../arbitrary.jpg');
+    return this.call<UploadedImageDTO>('POST', '/uploads/images', form, key ? { 'Idempotency-Key': key } : {});
+  }
+}
+async function serve() {
+  const app = express();
+  app.use(express.json({ limit: '64kb' }));
+  app.use('/api', createApiRouter());
+  app.use('/uploads', express.static(path.join(root, 'uploads')));
+  app.use('/seed', express.static(path.resolve('server/assets')));
+  http = app.listen(0, '127.0.0.1');
+  await once(http, 'listening');
+  const address = http.address();
+  if (!address || typeof address === 'string') throw new Error('No test listener');
+  origin = `http://127.0.0.1:${address.port}`;
+}
+async function stop(server: Server) {
+  if (!server?.listening) return;
+  server.closeAllConnections();
+  await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+}
+const png = () => sharp({ create: { width: 32, height: 24, channels: 3, background: '#718c76' } }).png().toBuffer();
+const check = (note = '晚霞像橘子汽水', images: string[] = [], stepIndex: number | null = 0) => ({ note, images, stepIndex });
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+async function settled(roomId: string) {
+  for (let i = 0; i < 100; i++) {
+    if (getStore().memory(roomId).status === 'ready') return;
+    await sleep(10);
+  }
+  throw new Error('Memory did not settle');
+}
+beforeEach(async () => {
+  originalEnv = { ...process.env };
+  root = await mkdtemp(path.resolve('server/.test-'));
+  process.env.LINKUS_DATA_DIR = root;
+  delete process.env.LINKUS_PUBLIC_ORIGIN;
+  delete process.env.AI_API_KEY;
+  delete process.env.AI_BASE_URL;
+  delete process.env.AI_TIMEOUT_MS;
+  await serve();
+});
+afterEach(async () => {
+  closeStores();
+  await stop(http);
+  for (const server of extras.splice(0)) await stop(server);
+  await rm(root, { recursive: true, force: true });
+  process.env = originalEnv;
+});
+
+describe('Track A core rules over real HTTP and SQLite', () => {
+  it('cold-starts a coherent local Shanghai community once and keeps WAL data through restart', async () => {
+    const client = new Client();
+    expect((await client.call('GET', '/health')).data).toEqual({ status: 'ok', phase: 'demo' });
+    expect((await client.call('GET', '/session')).data).toEqual({ user: null });
+    const catalog = (await client.call<CatalogDTO>('GET', '/catalog')).data;
+    expect(catalog.interests.map(tag => tag.id)).toEqual([...INTEREST_IDS]);
+    const users = (await client.call<{ items: User[] }>('GET', '/demo-identities')).data.items;
+    expect(users).toHaveLength(5);
+    const tasks = (await client.call<TaskListDTO>('GET', '/tasks')).data;
+    expect(tasks.total).toBe(6);
+    expect(new Set(tasks.items.map(item => item.task.type)).size).toBe(3);
+    expect(tasks.items.reduce((n, item) => n + item.activity.recruitingRoomCount, 0)).toBe(5);
+    expect(tasks.items.reduce((n, item) => n + item.activity.footprintCount, 0)).toBe(8);
+    expect(tasks.items.some(item => item.activity.recruitingRoomCount === 2)).toBe(true);
+    for (const { task } of tasks.items) {
+      expect((await client.call<Task>('GET', `/tasks/${task.id}`)).data).toEqual(task);
+      for (const step of task.steps) {
+        expect(step.coordinate.lng).toBeGreaterThan(121.4);
+        expect(step.coordinate.lng).toBeLessThan(121.5);
+        expect(step.coordinate.lat).toBeGreaterThan(31.1);
+        expect(step.coordinate.lat).toBeLessThan(31.3);
+      }
+      const tickets = (await client.call<Page<TicketSummaryDTO>>('GET', `/tasks/${task.id}/tickets`)).data;
+      for (const ticket of tickets.items) {
+        const full = (await client.call<TicketCard>('GET', `/tickets/${ticket.roomId}`)).data;
+        expect(full.completedMembers.length).toBeGreaterThanOrEqual(2);
+        expect(full.timelineCheckIns.length).toBeGreaterThanOrEqual(2);
+        expect(full.timelineCheckIns.every(item => full.completedMembers.some(member => member.user.id === item.userId))).toBe(true);
+        if (task.type === 'route') expect(new Set(full.timelineCheckIns.map(item => item.stepIndex)).size).toBe(3);
+      }
+    }
+    const store = getStore();
+    expect(store.db.pragma('journal_mode', { simple: true })).toBe('wal');
+    expect(store.db.pragma('foreign_key_check')).toEqual([]);
+    const urls = new Set<string>([...catalog.avatars.map(item => item.url), ...tasks.items.map(item => item.task.coverImage), ...store.all<{ images: string }>('SELECT images FROM check_ins').flatMap(row => JSON.parse(row.images) as string[])]);
+    for (const url of urls) {
+      expect(url).toMatch(/^\/seed\/[^/]+\.webp$/);
+      const response = await fetch(`${origin}${url}`);
+      expect(response.status).toBe(200);
+      expect((await sharp(Buffer.from(await response.arrayBuffer())).metadata()).format).toBe('webp');
+    }
+    await client.onboard();
+    await client.switch('demo-chen');
+    const feed = (await client.call<FeedDTO>('GET', '/rooms/room-suzhou-now/feed')).data;
+    expect(feed.items.some(item => item.kind === 'text')).toBe(true);
+    expect(feed.items.some(item => item.kind === 'checkin_card' && item.images.length)).toBe(true);
+    await stop(http); closeStores(); await serve();
+    expect((await client.call<TaskListDTO>('GET', '/tasks')).data.total).toBe(6);
+    expect(getStore().one<{ n: number }>('SELECT count(*) AS n FROM rooms')!.n).toBe(13);
+    expect((await client.call<SessionDTO>('GET', '/session')).data.user?.id).toBe('demo-chen');
+  });
+
+  it('enforces same-origin cookie sessions, catalog profiles and explicit demo identity switches', async () => {
+    const client = new Client();
+    expect((await client.call('GET', '/me/rooms')).status).toBe(401);
+    expect((await client.call('PUT', '/session/identity', { userId: 'demo-aman' })).status).toBe(401);
+    expect((await client.call('POST', '/session', { nickname: '坏来源' }, { origin: 'https://elsewhere.test' })).status).toBe(403);
+    const foreignSite = await client.call('POST', '/session', {}, { 'sec-fetch-site': 'same-site' });
+    expect(foreignSite.status).toBe(403);
+    const result = await client.call<SessionDTO>('POST', '/session', { nickname: '  新朋友  ', avatar: '/seed/avatar_lin.webp', interestTags: ['nature', 'books'] });
+    expect(result.status).toBe(201);
+    expect(result.data.user?.nickname).toBe('新朋友');
+    expect(result.setCookie).toContain('HttpOnly'); expect(result.setCookie).toContain('SameSite=Lax'); expect(result.setCookie).toContain('Path=/');
+    const oldCookie = client.cookie, originalId = result.data.user!.id;
+    expect((await client.call('PATCH', '/me', { avatar: '/seed/five_leaves.webp' })).status).toBe(400);
+    expect((await client.call('PATCH', '/me', { userId: 'demo-chen', nickname: 'x' })).status).toBe(400);
+    expect((await client.call('PATCH', '/me', { interestTags: ['photo', 'photo'] })).status).toBe(400);
+    expect((await client.call<User>('PATCH', '/me', { nickname: '慢慢走' })).data.nickname).toBe('慢慢走');
+    const profile = (await client.call<UserProfileDTO>('GET', `/users/${originalId}`)).data;
+    expect(profile).toMatchObject({ joinedDays: 1, ticketCount: 0 });
+    await client.switch('demo-aman');
+    expect(client.cookie).not.toBe(oldCookie);
+    expect((await client.call<SessionDTO>('GET', '/session', undefined, { cookie: oldCookie })).data.user).toBeNull();
+    expect((await client.call('PUT', '/session/identity', { userId: originalId })).status).toBe(403);
+    expect((await client.call<Page<TicketSummaryDTO>>('GET', '/users/demo-aman/tickets')).data.total).toBe(4);
+    expect((await client.call('GET', '/rooms/room-book-evening')).status).toBe(403);
+  });
+
+  it('applies AND/OR filters, self-excluding facets, frozen recommendation weights and bound cursors', async () => {
+    const client = new Client(); await client.onboard();
+    await client.switch('demo-aman');
+    const all = (await client.call<TaskListDTO>('GET', '/tasks')).data;
+    const mine = (await client.call<Page<TicketSummaryDTO>>('GET', '/users/demo-aman/tickets')).data.items;
+    const score = (task: Task) => task.tags.reduce((total, tag) => total + (['walk', 'photo', 'books'].includes(tag) ? 3 : 0) + Math.min(5, mine.filter(ticket => ticket.task.tags.includes(tag)).length), 0);
+    expect(all.items.map(item => item.task.id)).toEqual([...all.items].sort((a, b) => score(b.task) - score(a.task) || Number(b.activity.recruitingRoomCount > 0) - Number(a.activity.recruitingRoomCount > 0) || a.task.id.localeCompare(b.task.id)).map(item => item.task.id));
+    const filtered = (await client.call<TaskListDTO>('GET', '/tasks?types=route,landmark&tags=books,nature&participation=group')).data;
+    expect(filtered.items.every(({ task }) => task.type !== 'anywhere' && task.tags.some(tag => ['books', 'nature'].includes(tag)))).toBe(true);
+    for (const type of ['route', 'landmark', 'anywhere'] as const) expect(filtered.facets.types[type]).toBe(all.items.filter(({ task }) => task.type === type && task.tags.some(tag => ['books', 'nature'].includes(tag))).length);
+    for (const tag of INTEREST_IDS) expect(filtered.facets.tags[tag]).toBe(all.items.filter(({ task }) => task.type !== 'anywhere' && task.tags.includes(tag)).length);
+    expect((await client.call<TaskListDTO>('GET', '/tasks?participation=solo')).data.total).toBe(0);
+    expect((await client.call('GET', '/tasks?recruitingOnly=1')).status).toBe(400);
+    expect((await client.call('GET', '/tasks?tags=nope')).status).toBe(400);
+    const first = (await client.call<TaskListDTO>('GET', '/tasks?limit=2')).data;
+    const second = (await client.call<TaskListDTO>('GET', `/tasks?limit=2&cursor=${first.nextCursor}`)).data;
+    expect([...first.items, ...second.items].map(item => item.task.id)).toEqual(all.items.slice(0, 4).map(item => item.task.id));
+    expect((await client.call('GET', `/tasks?types=route&cursor=${first.nextCursor}`)).status).toBe(400);
+    await client.switch('demo-chen');
+    expect((await client.call('GET', `/tasks?cursor=${first.nextCursor}`)).status).toBe(400);
+    expect((await client.call('GET', '/tasks?cursor=bad')).status).toBe(400);
+    const roomPage = (await client.call<Page<RoomSummaryDTO>>('GET', '/tasks/wukang-leaves/rooms?limit=1')).data;
+    const roomNext = (await client.call<Page<RoomSummaryDTO>>('GET', `/tasks/wukang-leaves/rooms?limit=1&cursor=${roomPage.nextCursor}`)).data;
+    expect(roomPage.total).toBe(2); expect(roomNext.items[0]?.room.id).not.toBe(roomPage.items[0]?.room.id);
+    const ticketPage = (await client.call<Page<TicketSummaryDTO>>('GET', '/tasks/suzhou-sunset/tickets?limit=1')).data;
+    expect((await client.call<Page<TicketSummaryDTO>>('GET', `/tasks/suzhou-sunset/tickets?limit=1&cursor=${ticketPage.nextCursor}`)).data.items[0]?.roomId).not.toBe(ticketPage.items[0]?.roomId);
+    // Give the same user >20 personal completions: only the newest 20 contribute, each tag at most five.
+    const store = getStore();
+    store.atomic(() => {
+      for (let i = 0; i < 26; i++) {
+        const id = `history-${i}`, time = iso(Date.now() - i * 1000);
+        store.db.prepare("INSERT INTO rooms VALUES (?,?,'demo-chen',?,6,'','closed',?,?)").run(id, i < 20 ? 'weekly-book' : 'suzhou-sunset', time, time, iso(Date.parse(time) + DAY));
+        store.db.prepare("INSERT INTO room_members VALUES (?,'demo-chen','host','completed',?,?)").run(id, time, time);
+      }
+    });
+    const ranked = (await client.call<TaskListDTO>('GET', '/tasks')).data.items;
+    const cappedScore = (task: Task) => task.tags.reduce((n, tag) => n + (['photo', 'coffee', 'walk'].includes(tag) ? 3 : 0) + (['books', 'night'].includes(tag) ? 5 : 0), 0);
+    expect(ranked.map(item => item.task.id)).toEqual([...ranked].sort((a, b) => cappedScore(b.task) - cappedScore(a.task) || Number(b.activity.recruitingRoomCount > 0) - Number(a.activity.recruitingRoomCount > 0) || a.task.id.localeCompare(b.task.id)).map(item => item.task.id));
+  });
+
+  it('serializes capacity competition and handles host transfer, removals, rejoin and last-member closure', async () => {
+    const host = new Client(), second = new Client(), third = new Client();
+    const h = await host.onboard('房主'), s = await second.onboard('第二位'), t = await third.onboard('第三位');
+    expect((await host.call('POST', '/rooms', { taskId: 'westbund-breeze', capacity: 3, startTime: iso(Date.now() + DAY) })).status).toBe(400);
+    expect((await host.call('POST', '/rooms', { taskId: 'suzhou-sunset', capacity: 4, startTime: iso(Date.now() - 1) })).status).toBe(400);
+    const { room } = await host.room('suzhou-sunset', 2);
+    const results = await Promise.all([second.call<RoomDetailDTO>('POST', `/rooms/${room.id}/join`, {}), third.call<RoomDetailDTO>('POST', `/rooms/${room.id}/join`, {})]);
+    expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    const winner = results[0]!.status === 200 ? second : third, loser = winner === second ? third : second;
+    const winnerId = winner === second ? s.id : t.id;
+    expect((await winner.call('POST', `/rooms/${room.id}/join`, {})).status).toBe(200);
+    expect((await winner.call('DELETE', `/rooms/${room.id}/members/${h.id}`)).status).toBe(403);
+    expect((await host.call('DELETE', `/rooms/${room.id}/members/${winnerId}`)).status).toBe(200);
+    expect((await host.call('DELETE', `/rooms/${room.id}/members/${winnerId}`)).status).toBe(200);
+    expect((await winner.call('POST', `/rooms/${room.id}/join`, {})).error.code).toBe('MEMBER_REMOVED');
+    await loser.call('POST', `/rooms/${room.id}/join`, {});
+    const transfer = await host.call<RoomDetailDTO>('POST', `/rooms/${room.id}/leave`, {});
+    expect(transfer.data.room.hostUserId).toBe(winner === second ? t.id : s.id);
+    expect((await host.call('POST', `/rooms/${room.id}/leave`, {})).status).toBe(200);
+    const closed = (await loser.call<RoomDetailDTO>('POST', `/rooms/${room.id}/leave`, {})).data;
+    expect(closed.room).toMatchObject({ status: 'closed', hostUserId: null });
+    expect(closed.members).toHaveLength(0);
+    expect((await host.call<{ items: RoomSummaryDTO[] }>('GET', '/me/rooms')).data.items).toHaveLength(0);
+    expect((await host.call('POST', `/rooms/${room.id}/join`, {})).error.code).toBe('ROOM_CLOSED');
+    const feed = (await host.call<FeedDTO>('GET', `/rooms/${room.id}/feed`)).data.items;
+    expect(feed.filter(item => item.kind === 'system' && item.event === 'host_changed')).toHaveLength(1);
+    expect(feed.filter(item => item.kind === 'system' && item.event === 'removed')).toHaveLength(1);
+  });
+
+  it('starts one fixed 24h clock and archives by request, startup recovery and an unref minute scanner', async () => {
+    const a = new Client(), b = new Client(); await a.onboard(); await b.onboard();
+    const { room } = await a.room(); await b.call('POST', `/rooms/${room.id}/join`, {});
+    await a.call('POST', `/rooms/${room.id}/complete`, { checkIn: check() });
+    const first = getStore().room(room.id);
+    expect(Date.parse(first.autoCloseAt!) - Date.parse(first.firstCompletedAt!)).toBe(DAY);
+    await b.call('POST', `/rooms/${room.id}/complete`, { checkIn: check('后到的晚霞') });
+    expect(getStore().room(room.id).autoCloseAt).toBe(first.autoCloseAt);
+    getStore().db.prepare('UPDATE rooms SET autoCloseAt = ? WHERE id = ?').run(iso(Date.now() - 1), room.id);
+    const closed = await a.call<RoomDetailDTO>('GET', `/rooms/${room.id}`);
+    expect(closed.data.room.status).toBe('closed');
+    expect((await a.call('POST', `/rooms/${room.id}/messages`, { content: '迟到的消息' })).error.code).toBe('ROOM_CLOSED');
+    expect((await a.call('POST', `/rooms/${room.id}/check-ins`, check())).error.code).toBe('ROOM_CLOSED');
+    expect((await a.call('GET', `/tickets/${room.id}`)).status).toBe(200);
+    const other = (await a.room()).room.id;
+    await a.call('POST', `/rooms/${other}/complete`, { checkIn: check() });
+    getStore().db.prepare('UPDATE rooms SET autoCloseAt = ? WHERE id = ?').run(iso(Date.now() - 1), other);
+    await stop(http); closeStores(); await serve();
+    expect(getStore().room(other).status).toBe('closed');
+    expect(getStore().timer.hasRef()).toBe(false);
+    // Invoke the exact registered interval callback without waiting a minute or mocking HTTP timers.
+    const interval = getStore().timer as unknown as { _onTimeout: () => void; _idleTimeout: number };
+    expect(interval._idleTimeout).toBe(60_000);
+    const latest = (await a.room()).room.id;
+    await a.call('POST', `/rooms/${latest}/complete`, { checkIn: check() });
+    getStore().db.prepare('UPDATE rooms SET autoCloseAt = ? WHERE id = ?').run(iso(Date.now() - 1), latest);
+    interval._onTimeout();
+    expect(getStore().room(latest).status).toBe('closed');
+    const feed = (await a.call<FeedDTO>('GET', `/rooms/${other}/feed`)).data.items;
+    expect(feed.filter(item => item.kind === 'system' && item.event === 'closed')).toHaveLength(1);
+  });
+
+  it('streams text and check-in cards with unique stable cursors, including equal timestamps', async () => {
+    const a = new Client(), stranger = new Client(); await a.onboard(); await stranger.onboard();
+    const { room } = await a.room();
+    const initial = (await a.call<FeedDTO>('GET', `/rooms/${room.id}/feed`)).data;
+    expect((await stranger.call('GET', `/rooms/${room.id}/feed`)).status).toBe(403);
+    const first = await a.call('POST', `/rooms/${room.id}/messages`, { content: '  米色外套，桥边见  ' });
+    expect(first.status).toBe(201);
+    const uploaded = await a.image(await png()); expect(uploaded.status).toBe(201);
+    const card = await a.call<CheckInResultDTO>('POST', `/rooms/${room.id}/check-ins`, check('风里都是晚霞', [uploaded.data.url], 2));
+    expect(card.data.feedItem).toMatchObject({ kind: 'checkin_card', checkInId: card.data.checkIn.id, stepIndex: 2, images: [uploaded.data.url] });
+    expect((await a.call('POST', `/rooms/${room.id}/check-ins`, check('错的站点', [], 3))).status).toBe(400);
+    // Force the last two messages to share a timestamp; their durable unique IDs break the tie.
+    getStore().db.prepare("UPDATE feed SET createdAt = ? WHERE roomId = ? AND kind != 'system'").run(iso(Date.now() + 10), room.id);
+    const next = (await a.call<FeedDTO>('GET', `/rooms/${room.id}/feed?after=${initial.nextAfter}&limit=1`)).data;
+    expect(next.items).toHaveLength(1); expect(next.hasMore).toBe(true);
+    const last = (await a.call<FeedDTO>('GET', `/rooms/${room.id}/feed?after=${next.nextAfter}&limit=1`)).data;
+    expect(last.items[0]?.kind).toBe('checkin_card'); expect(last.hasMore).toBe(false);
+    const idle = (await a.call<FeedDTO>('GET', `/rooms/${room.id}/feed?after=${last.nextAfter}`)).data;
+    expect(idle).toEqual({ items: [], nextAfter: last.nextAfter, hasMore: false });
+    await a.call('POST', `/rooms/${room.id}/messages`, { content: '同一毫秒也不能漏掉' });
+    expect((await a.call<FeedDTO>('GET', `/rooms/${room.id}/feed?after=${last.nextAfter}`)).data.items).toHaveLength(1);
+    const latest = (await a.call<FeedDTO>('GET', `/rooms/${room.id}/feed?limit=2`)).data;
+    expect(latest.items).toHaveLength(2); expect(latest.hasMore).toBe(false);
+    const other = (await a.room()).room.id;
+    expect((await a.call('GET', `/rooms/${other}/feed?after=${last.nextAfter}`)).status).toBe(400);
+  });
+
+  it('settles atomically without teammate placeholders, retains departed completions and rolls failures back', async () => {
+    const a = new Client(), b = new Client(); const firstUser = await a.onboard(); const otherUser = await b.onboard();
+    const { room } = await a.room(); await b.call('POST', `/rooms/${room.id}/join`, {});
+    expect((await a.call('POST', `/rooms/${room.id}/complete`, {})).error.code).toBe('EMPTY_COMPLETION');
+    const photo = (await b.image(await png())).data.url;
+    await b.call('POST', `/rooms/${room.id}/check-ins`, check('还没完成的人', [photo]));
+    expect((await a.call('POST', `/rooms/${room.id}/complete`, { checkIn: check('不属于我的图', [photo]) })).status).toBe(403);
+    expect(getStore().checkIns(room.id, firstUser.id)).toHaveLength(0);
+    const store = getStore();
+    store.db.exec("CREATE TRIGGER fail_complete BEFORE INSERT ON feed WHEN NEW.kind = 'complete_notice' BEGIN SELECT RAISE(ABORT, 'test rollback'); END");
+    expect((await a.call('POST', `/rooms/${room.id}/complete`, { checkIn: check() })).status).toBe(500);
+    store.db.exec('DROP TRIGGER fail_complete');
+    expect(store.checkIns(room.id, firstUser.id)).toHaveLength(0);
+    expect(store.room(room.id).firstCompletedAt).toBeNull();
+    const done = await a.call<CompleteResultDTO>('POST', `/rooms/${room.id}/complete`, { checkIn: check() });
+    expect(done.status).toBe(200);
+    expect(done.data.ticket.completedMembers.map(member => member.user.id)).toEqual([firstUser.id]);
+    expect(done.data.ticket.timelineCheckIns).toHaveLength(1);
+    expect(done.data.ticket.heroImage).toBe(done.data.ticket.task.coverImage);
+    expect(done.data.ticket).toMatchObject({ memorySource: 'local', memoryStatus: 'ready' });
+    expect((await a.call('POST', `/rooms/${room.id}/check-ins`, check())).error.code).toBe('ALREADY_COMPLETED');
+    expect((await a.call('POST', `/rooms/${room.id}/messages`, { content: '已经收好啦' })).status).toBe(201);
+    await a.call('POST', `/rooms/${room.id}/leave`, {});
+    expect((await b.call('DELETE', `/rooms/${room.id}/members/${firstUser.id}`)).status).toBe(403);
+    const reunited = await a.call<RoomDetailDTO>('POST', `/rooms/${room.id}/join`, {});
+    expect(reunited.data.myMembership?.status).toBe('completed');
+    expect((await a.call<CompleteResultDTO>('POST', `/rooms/${room.id}/complete`, { checkIn: check('不会再写一次') })).data.feedItem.id).toBe(done.data.feedItem.id);
+    await a.call('POST', `/rooms/${room.id}/leave`, {});
+    const joined = await b.call<CompleteResultDTO>('POST', `/rooms/${room.id}/complete`, {});
+    expect(joined.data.ticket.completedMembers.map(member => member.user.id)).toContain(firstUser.id);
+    expect(joined.data.ticket.timelineCheckIns).toHaveLength(2);
+    expect(joined.data.ticket.heroImage).toBe(photo);
+    expect(joined.data.ticket.completedMembers.map(member => member.user.id)).toContain(otherUser.id);
+    const publicTicket = await new Client().call<TicketCard>('GET', `/tickets/${room.id}`);
+    expect(publicTicket.status).toBe(200);
+    expect((await a.call<UserProfileDTO>('GET', `/users/${firstUser.id}`)).data.ticketCount).toBe(1);
+    expect((await a.call<Page<TicketSummaryDTO>>('GET', '/tasks/suzhou-sunset/tickets')).data.items.some(item => item.roomId === room.id)).toBe(true);
+    expect(getStore().all("SELECT id FROM feed WHERE roomId = ? AND userId = ? AND kind = 'complete_notice'", room.id, firstUser.id)).toHaveLength(1);
+    expect((await a.call<MemoryResultDTO>('POST', `/tickets/${room.id}/memory`, {})).data.status).toBe('ready');
+    const anywhere = (await a.room('weekly-book', 2)).room.id;
+    expect((await a.call('POST', `/rooms/${anywhere}/complete`, { checkIn: check('一本书', [], 0) })).status).toBe(400);
+    expect((await a.call('POST', `/rooms/${anywhere}/complete`, { checkIn: check('今晚读到一句喜欢的话', [], null) })).status).toBe(200);
+  });
+
+  it('persists original idempotent responses, conflicts on changed payloads and scopes keys by user/path', async () => {
+    const a = new Client(); await a.onboard();
+    const payload = { taskId: 'wukang-leaves', capacity: 4, startTime: iso(Date.now() + DAY) }, headers = { 'Idempotency-Key': 'stable-request' };
+    const created = await a.call<RoomDetailDTO>('POST', '/rooms', payload, headers), id = created.data.room.id;
+    expect((await a.call('POST', '/rooms', { ...payload, capacity: 3 }, headers)).error.code).toBe('IDEMPOTENCY_CONFLICT');
+    expect((await a.call('POST', '/rooms', { ...payload, capacity: 100 }, headers)).error.code).toBe('IDEMPOTENCY_CONFLICT');
+    const message = await a.call('POST', `/rooms/${id}/messages`, { content: '嗨' }, headers);
+    expect((await a.call('POST', `/rooms/${id}/messages`, { content: '嗨' }, headers)).json).toEqual(message.json);
+    const checkin = await a.call('POST', `/rooms/${id}/check-ins`, check(), headers);
+    expect((await a.call('POST', `/rooms/${id}/check-ins`, check(), headers)).json).toEqual(checkin.json);
+    const complete = await a.call('POST', `/rooms/${id}/complete`, {}, headers);
+    expect((await a.call('POST', `/rooms/${id}/complete`, {}, headers)).json).toEqual(complete.json);
+    expect((await a.call('POST', `/rooms/${id}/complete`, { checkIn: check('新内容') }, headers)).error.code).toBe('IDEMPOTENCY_CONFLICT');
+    await stop(http); closeStores(); await serve();
+    expect((await a.call('POST', '/rooms', payload, headers)).json).toEqual(created.json);
+    const b = new Client(); await b.onboard();
+    expect((await b.call<RoomDetailDTO>('POST', '/rooms', payload, headers)).data.room.id).not.toBe(id);
+    expect(getStore().all('SELECT * FROM idempotency').length).toBe(5);
+  });
+
+  it('decodes real image bytes, rotates/scales/strips metadata, enforces ownership, and rejects invalid or oversized uploads', async () => {
+    const a = new Client(), b = new Client(); await a.onboard(); await b.onboard();
+    const input = await sharp({ create: { width: 2500, height: 1000, channels: 3, background: '#baad95' } }).jpeg().withMetadata({ orientation: 6 }).toBuffer();
+    const uploaded = await a.image(input, 'photo-once', 'application/octet-stream');
+    expect(uploaded.status).toBe(201);
+    expect(uploaded.data).toMatchObject({ width: 768, height: 1920, mimeType: 'image/webp' });
+    expect(uploaded.data.url).toMatch(/^\/uploads\/[0-9a-f-]+\.webp$/);
+    const file = await readFile(path.join(root, uploaded.data.url));
+    const metadata = await sharp(file).metadata();
+    expect(metadata.format).toBe('webp'); expect(metadata.exif).toBeUndefined(); expect(metadata.orientation).toBeUndefined();
+    const duplicate = await a.image(input, 'photo-once');
+    expect(duplicate.json).toEqual(uploaded.json);
+    expect((await a.image(await png(), 'photo-once')).error.code).toBe('IDEMPOTENCY_CONFLICT');
+    expect((await readdir(path.join(root, 'uploads'))).length).toBe(1);
+    const { room } = await b.room();
+    expect((await b.call('POST', `/rooms/${room.id}/check-ins`, check('借的图片', [uploaded.data.url]))).status).toBe(403);
+    expect((await b.call('POST', `/rooms/${room.id}/check-ins`, check('假图片', ['/uploads/missing.webp']))).status).toBe(400);
+    expect((await b.call('POST', `/rooms/${room.id}/check-ins`, check('路径', ['/seed/../private.webp']))).status).toBe(400);
+    expect((await a.image(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'))).status).toBe(415);
+    expect((await a.image(Buffer.from('not a real jpg'), undefined, 'image/jpeg')).status).toBe(415);
+    const gif = await sharp(await png()).gif().toBuffer();
+    expect((await a.image(gif, undefined, 'image/png')).status).toBe(415);
+    expect((await a.image(Buffer.alloc(LIMITS.imageBytes + 1))).status).toBe(413);
+    const huge = await sharp({ create: { width: 6500, height: 6500, channels: 3, background: '#fff' } }).png().toBuffer();
+    expect((await a.image(huge)).status).toBe(415);
+    const ownedRoom = (await a.room()).room.id;
+    expect((await a.call('POST', `/rooms/${ownedRoom}/complete`, { checkIn: check('', [uploaded.data.url]) })).status).toBe(200);
+    const webp = await sharp(await png()).webp().toBuffer();
+    expect((await a.image(webp)).status).toBe(201);
+  });
+
+  it('returns local tickets immediately while AI times out/fails, accepts plain text, and rejects stale revisions', async () => {
+    let mode: 'hang' | 'bad' | 'good' | 'race' | 'failure' = 'hang';
+    const pending: import('node:http').ServerResponse[] = [];
+    const ai = createServer((req, res) => {
+      req.resume();
+      if (mode === 'hang') return;
+      if (mode === 'race') { pending.push(res); return; }
+      if (mode === 'failure') { res.writeHead(503).end(); return; }
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ message: { content: mode === 'bad' ? '<script>bad</script>' : '晚霞轻轻落进我们的口袋' } }] }));
+    });
+    extras.push(ai); ai.listen(0, '127.0.0.1'); await once(ai, 'listening');
+    const address = ai.address(); if (!address || typeof address === 'string') throw new Error();
+    process.env.AI_BASE_URL = `http://127.0.0.1:${address.port}/v1`;
+    process.env.AI_API_KEY = 'test-key'; process.env.AI_TIMEOUT_MS = '120';
+    const a = new Client(), b = new Client(); await a.onboard(); await b.onboard();
+    const { room } = await a.room(); await b.call('POST', `/rooms/${room.id}/join`, {});
+    const done = await a.call<CompleteResultDTO>('POST', `/rooms/${room.id}/complete`, { checkIn: check() });
+    expect(done.data.ticket).toMatchObject({ memorySource: 'local', memoryStatus: 'ready' });
+    expect(getStore().memory(room.id).status).toBe('pending');
+    await settled(room.id);
+    expect(getStore().memory(room.id).source).toBe('local');
+    for (const nextMode of ['bad', 'failure'] as const) {
+      mode = nextMode;
+      await a.call('POST', `/tickets/${room.id}/memory`, {}); await settled(room.id);
+      expect(getStore().memory(room.id).title).toBe(done.data.ticket.aiMemoryTitle);
+    }
+    mode = 'good'; await a.call('POST', `/tickets/${room.id}/memory`, {}); await settled(room.id);
+    expect(getStore().memory(room.id)).toMatchObject({ source: 'ai', title: '晚霞轻轻落进我们的口袋' });
+    mode = 'race'; process.env.AI_TIMEOUT_MS = '1000';
+    await a.call('POST', `/tickets/${room.id}/memory`, {});
+    for (let i = 0; i < 50 && pending.length === 0; i++) await sleep(5);
+    const stale = pending[0]; expect(stale).toBeTruthy();
+    mode = 'bad'; await b.call('POST', `/rooms/${room.id}/complete`, { checkIn: check('还有后来赶到的晚风') });
+    stale!.end(JSON.stringify({ choices: [{ message: { content: '这句属于旧的票根成果' } }] }));
+    await settled(room.id);
+    const final = (await a.call<TicketCard>('GET', `/tickets/${room.id}`)).data;
+    expect(final.completedMembers).toHaveLength(2); expect(final.memorySource).toBe('local');
+    expect(final.aiMemoryTitle).not.toBe('这句属于旧的票根成果');
+  });
+});
