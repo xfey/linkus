@@ -43,7 +43,6 @@ function FeedItem({ item, detail, mine, grouped }: { item: RoomFeedItemDTO; deta
   const { openUser } = useOverlays();
   const author = item.user;
   if (item.kind === 'system') return <div className={styles.systemLine}><span>{item.content}</span></div>;
-  if (item.kind === 'assistant') return <div className={styles.assistantNote} data-testid="assistant-message"><BrandMark size={18} /><p>{item.content}</p></div>;
   if (item.kind === 'complete_notice') return <Link className={styles.completeNotice} to={routes.ticket(item.ticketRoomId, 'chat')}><Ticket size={18} /><span>{author?.nickname ?? '队友'}留下了一张票根</span><ChevronRight size={15} /></Link>;
   if (item.kind === 'checkin_card') {
     const step = item.stepIndex === null ? null : detail.task.steps[item.stepIndex];
@@ -53,9 +52,12 @@ function FeedItem({ item, detail, mine, grouped }: { item: RoomFeedItemDTO; deta
       {item.content && <p className={styles.broadcastNote}>{item.content}</p>}
     </article>;
   }
-  return <div className={styles.textRow} data-mine={mine} data-grouped={grouped}>
-    {!mine && !grouped && author && <button className={styles.feedAvatar} type="button" onClick={() => openUser(author.id)} aria-label={`查看${author.nickname}的档案`}><Avatar user={author} size={30} /></button>}
-    <div className={styles.messageBody}>{!mine && !grouped && <span className={styles.messageAuthor}>{author?.nickname ?? '队友'}</span>}<p className={styles.bubble} title={clockTime(item.createdAt)}>{item.content}</p></div>
+  const assistant = item.kind === 'assistant';
+  return <div className={styles.textRow} data-mine={mine} data-grouped={grouped} data-testid={assistant ? 'assistant-message' : undefined}>
+    {!mine && !grouped && (assistant
+      ? <span className={styles.feedAvatar}><span className={styles.assistantAvatar} role="img" aria-label="碰头头像"><BrandMark size={18} /></span></span>
+      : author && <button className={styles.feedAvatar} type="button" onClick={() => openUser(author.id)} aria-label={`查看${author.nickname}的档案`}><Avatar user={author} size={30} /></button>)}
+    <div className={styles.messageBody}>{!mine && !grouped && <span className={styles.messageAuthor}>{assistant ? '碰头' : author?.nickname ?? '队友'}</span>}<p className={styles.bubble} title={clockTime(item.createdAt)}>{item.content}</p></div>
   </div>;
 }
 

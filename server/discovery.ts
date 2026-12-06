@@ -3,6 +3,10 @@ import { INTEREST_IDS } from '../shared/contracts';
 import { Cursors, compare } from './cursors';
 import type { Store } from './store';
 
+const featuredTaskRank = new Map<string, number>([
+  ['wukang-leaves', 0], ['sinan-clue', 1], ['new-year-eve', 2], ['anfu-gems', 3],
+]);
+
 export class Discovery {
   readonly cursors: Cursors;
   constructor(private store: Store) { this.cursors = new Cursors(store.cursorSecret); }
@@ -35,11 +39,11 @@ export class Discovery {
       for (const row of recent) for (const tag of this.store.task(row.taskId).tags) historyTags[tag] = Math.min(5, historyTags[tag] + 1);
     }
     const score = (task: Task) => task.tags.reduce((sum, tag) => sum + (user?.interestTags.includes(tag) ? 3 : 0) + historyTags[tag], 0);
-    const scope = { kind: 'tasks', userId: user?.id ?? null,
+    const scope = { kind: 'tasks', order: 'featured-v1', userId: user?.id ?? null,
       filters: { types: [...new Set(query.types ?? [])].sort(), tags: [...new Set(query.tags ?? [])].sort(), participation: query.participation ?? null, duration: query.duration ?? null, recruitingOnly: query.recruitingOnly ?? false } };
     const page = this.cursors.page(all.filter(item => matches(item)), query, scope,
-      item => [score(item.task), item.activity.recruitingRoomCount > 0 ? 1 : 0, item.task.id],
-      (a, b) => compare(b[0]!, a[0]!) || compare(b[1]!, a[1]!) || compare(a[2]!, b[2]!));
+      item => [featuredTaskRank.get(item.task.id) ?? featuredTaskRank.size, score(item.task), item.activity.recruitingRoomCount > 0 ? 1 : 0, item.task.id],
+      (a, b) => compare(a[0]!, b[0]!) || compare(b[1]!, a[1]!) || compare(b[2]!, a[2]!) || compare(a[3]!, b[3]!));
     return { ...page, facets: {
       types: Object.fromEntries(['route', 'landmark', 'anywhere'].map(type => [type, all.filter(item => matches(item, 'types') && item.task.type === type).length])) as TaskListDTO['facets']['types'],
       tags: Object.fromEntries(INTEREST_IDS.map(tag => [tag, all.filter(item => matches(item, 'tags') && item.task.tags.includes(tag)).length])) as TaskListDTO['facets']['tags'],

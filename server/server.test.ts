@@ -244,6 +244,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect(users).toHaveLength(5);
     const tasks = (await client.call<TaskListDTO>('GET', '/tasks')).data;
     expect(tasks.total).toBe(9);
+    expect(tasks.items.slice(0, 4).map(item => item.task.id)).toEqual(['wukang-leaves', 'sinan-clue', 'new-year-eve', 'anfu-gems']);
     expect(tasks.facets.types).toEqual({ landmark: 3, route: 2, anywhere: 4 });
     expect(tasks.items.map(item => item.task.id).sort()).toEqual(['anfu-gems', 'city-wish', 'new-year-eve', 'sinan-clue', 'suzhou-postcard', 'weekly-book', 'westbund-outdoor', 'wukang-leaves', 'wukang-perspectives']);
     expect(tasks.items.reduce((n, item) => n + item.activity.recruitingRoomCount, 0)).toBe(5);
@@ -714,9 +715,13 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     const all = (await client.call<TaskListDTO>('GET', '/tasks')).data;
     const mine = (await client.call<Page<TicketSummaryDTO>>('GET', '/users/demo-aman/tickets')).data.items;
     const score = (task: Task) => task.tags.reduce((total, tag) => total + (['walk', 'photo', 'books'].includes(tag) ? 3 : 0) + Math.min(5, mine.filter(ticket => ticket.task.tags.includes(tag)).length), 0);
-    expect(all.items.map(item => item.task.id)).toEqual([...all.items].sort((a, b) => score(b.task) - score(a.task) || Number(b.activity.recruitingRoomCount > 0) - Number(a.activity.recruitingRoomCount > 0) || a.task.id.localeCompare(b.task.id)).map(item => item.task.id));
+    const featured = ['wukang-leaves', 'sinan-clue', 'new-year-eve', 'anfu-gems'];
+    expect(all.items.slice(0, 4).map(item => item.task.id)).toEqual(featured);
+    const remaining = all.items.slice(4);
+    expect(remaining.map(item => item.task.id)).toEqual([...remaining].sort((a, b) => score(b.task) - score(a.task) || Number(b.activity.recruitingRoomCount > 0) - Number(a.activity.recruitingRoomCount > 0) || a.task.id.localeCompare(b.task.id)).map(item => item.task.id));
     const filtered = (await client.call<TaskListDTO>('GET', '/tasks?types=route,landmark&tags=books,nature&participation=group')).data;
     expect(filtered.items.every(({ task }) => task.type !== 'anywhere' && task.tags.some(tag => ['books', 'nature'].includes(tag)))).toBe(true);
+    expect(filtered.items.map(item => item.task.id)).toEqual(all.items.filter(({ task }) => task.type !== 'anywhere' && task.tags.some(tag => ['books', 'nature'].includes(tag))).map(item => item.task.id));
     for (const type of ['route', 'landmark', 'anywhere'] as const) expect(filtered.facets.types[type]).toBe(all.items.filter(({ task }) => task.type === type && task.tags.some(tag => ['books', 'nature'].includes(tag))).length);
     for (const tag of INTEREST_IDS) expect(filtered.facets.tags[tag]).toBe(all.items.filter(({ task }) => task.type !== 'anywhere' && task.tags.includes(tag)).length);
     expect((await client.call<TaskListDTO>('GET', '/tasks?participation=solo')).data.total).toBe(0);
@@ -759,7 +764,31 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     });
     const ranked = (await client.call<TaskListDTO>('GET', '/tasks')).data.items;
     const cappedScore = (task: Task) => task.tags.reduce((n, tag) => n + (['photo', 'coffee', 'walk'].includes(tag) ? 3 : 0) + (['books', 'night'].includes(tag) ? 5 : 0), 0);
-    expect(ranked.map(item => item.task.id)).toEqual([...ranked].sort((a, b) => cappedScore(b.task) - cappedScore(a.task) || Number(b.activity.recruitingRoomCount > 0) - Number(a.activity.recruitingRoomCount > 0) || a.task.id.localeCompare(b.task.id)).map(item => item.task.id));
+    expect(ranked.slice(0, 4).map(item => item.task.id)).toEqual(featured);
+    const rankedRemaining = ranked.slice(4);
+    expect(rankedRemaining.map(item => item.task.id)).toEqual([...rankedRemaining].sort((a, b) => cappedScore(b.task) - cappedScore(a.task) || Number(b.activity.recruitingRoomCount > 0) - Number(a.activity.recruitingRoomCount > 0) || a.task.id.localeCompare(b.task.id)).map(item => item.task.id));
+  });
+
+  it('keeps featured tasks ahead of published tasks while interests reorder the remainder across pages', async () => {
+    const client = new Client(); await client.onboard();
+    const published = await client.call<CreateTaskResultDTO>('POST', '/tasks', {
+      title: '一起交换书单', description: '分享最近读到的一本书', type: 'anywhere', tags: ['books', 'night', 'coffee'],
+      district: null, steps: [], startTime: iso(Date.now() + 3_600_000),
+    });
+    expect(published.status).toBe(201);
+    for (const [interest, leading] of [['books', published.data.task.id], ['nature', 'westbund-outdoor']] as const) {
+      expect((await client.call('PATCH', '/me', { interestTags: [interest] })).status).toBe(200);
+      const all = (await client.call<TaskListDTO>('GET', '/tasks')).data;
+      expect(all.items.slice(0, 4).map(item => item.task.id)).toEqual(['wukang-leaves', 'sinan-clue', 'new-year-eve', 'anfu-gems']);
+      expect(all.items[4]?.task.id).toBe(leading);
+      expect(all.total).toBe(10);
+      const ids: string[] = []; let cursor: string | null = null;
+      do {
+        const page: TaskListDTO = (await client.call<TaskListDTO>('GET', `/tasks?limit=3${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)).data;
+        ids.push(...page.items.map(item => item.task.id)); cursor = page.nextCursor;
+      } while (cursor);
+      expect(ids).toEqual(all.items.map(item => item.task.id));
+    }
   });
 
   it('allows joining beyond legacy capacity and retains host transfer, removals and closure boundaries', async () => {
