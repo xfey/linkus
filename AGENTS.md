@@ -16,4 +16,6 @@
 
 运行 `npm run typecheck`、`npm run check:boundaries`、`node tools/check-boundaries.mjs --track <A|B|C|D> --base <阶段0提交>` 与 `npm run build`。按修改范围运行单元/浏览器验证，不以构建通过代替业务验收。
 
+开发与验证服务按需启动，不常驻运行。各 Agent 自行阅读启动说明，使用自己的端口与数据目录，并在工作结束后关闭自己启动的服务；不要关闭其他 Agent 的进程。
+
 当前是阶段 0；server 是 501 占位而非业务完成。无用户另行授权，不把阶段0任务扩成四路业务开发。不实现任何非 Demo 功能。
