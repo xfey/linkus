@@ -14,3 +14,5 @@ test-results/
 *.log
 .DS_Store
 *.tsbuildinfo
+# High-resolution illustration sources stay local; commit the optimized WebP assets.
+docs/assets/

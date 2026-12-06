@@ -158,7 +158,7 @@ npm run build
 
 - CreateSessionRequest=`{nickname,avatar,interestTags}`：昵称 trim 后 1–16 字，头像用 catalog 中的本地路径，兴趣去重后 2–4。UpdateProfileRequest 是非空的部分字段对象。
 - CreateTaskRequest=`{title,description,type,tags,district,coverImage?,steps,durationMin?,capacity,startTime,meetupNote?}`：严格 Zod 对象（包括嵌套站点和坐标）；标题 trim 后 1–24 字，描述 1–160 字，兴趣去重后 1–3 个合法标签。district 为 string/null，不限地点必须 null；其他形态传 null 时以首站匹配最近上海片区。单地标恰好 1 站，路线 2–4 站，不限地点空数组；站名 1–24 字、WGS84 有限坐标、站点提示可选最多 160 字。capacity 为 2–6 整数，任务人数范围 `[2,capacity]`。startTime 为有效 ISO，事务内按服务端当前时间拒绝过去时间；备注最多 120 字。可选时长为 1–1440 整数分钟，默认单地标45/路线60/不限地点30。
-- 任务封面可省略，默认分别为 `/seed/wukang_road.webp`、`/seed/waibaidu_sunset.webp`、`/seed/night_city.webp`；指定封面须是真实存在的本地 `/seed/*.webp` 或本人已上传的 `/uploads/*.webp`，沿用真实上传处理管线。描述映射为 hook 与默认节点提示；破冰用简短自然提问，提交提示为「拍一张，或留一句今天的小发现」，避免让用户重复填写文案。
+- 任务封面可省略，默认分别为 `/seed/wukang_perspectives.webp`、`/seed/suzhou_postcard.webp`、`/seed/night_city.webp`；指定封面须是真实存在的本地 `/seed/*.webp` 或本人已上传的 `/uploads/*.webp`，沿用真实上传处理管线。描述映射为 hook 与默认节点提示；破冰用简短自然提问，提交提示为「拍一张，或留一句今天的小发现」，避免让用户重复填写文案。
 - `POST /tasks` 是第 27 个接口。`write()` 的单个 SQLite immediate 短事务内依次写入 Task、首间公开 Room、当前用户 host 成员、joined 系统消息与幂等响应；任一失败整体回滚。直接复用 Rooms.create 的时间/容量检查，无事务内上传或 AI。返回 `{task:Task,room:Room}`，成功失效发起时 identity scope 缓存，关闭抽屉并跳 `routes.room(room.id)`；同键重试在时间重新校验前回放原始 201，payload 改变返回 409。
 - CreateRoomRequest=`{taskId,startTime,capacity,meetupNote?}`：备注最多 120 字。开始时间必须有效，创建时不得早于服务端当前时间；预置历史房不走该公开写入口。
 - CheckInRequest=`{stepIndex:number|null,images:string[],note:string}`：最多 4 张本地图片、短句最多 300 字、图片或文字至少有一项。A 另校验 step 属于本任务、图片确实存在且可由当前用户引用。完整提交可为 `{}`（利用已有打卡），或 `{checkIn:...}` 原子保存当前编辑内容并完成，不要求前端先发两次请求。
@@ -248,3 +248,15 @@ curl http://localhost:3000/api/health
 阶段 0 实测记录（2026-12-06，Node v25.6.1）：`typecheck`、`check:boundaries`、前后端 `build` 均 exit 0；Vitest 8/8，Playwright Chromium/WebKit 共 8/8；npm audit 0 漏洞。实际启动生产产物后验证健康200、业务占位501、未知API/缺失图片404、非法JSON400、业务深链接200并成功渲染、Tab切换，以及生产不开放开发工坊。SQLite/Sharp 原生模块可加载；这不代表阶段1持久化/上传已经实现。
 
 阶段 3 实测记录（2026-12-06）：`typecheck`、`check:boundaries`、加锁生产 `build` 通过；Vitest 27/27，其中后端仅新增 2 条发布用例。加锁使用单服务 `PORT=3201 LINKUS_DATA_DIR=/tmp/linkus-stage3-e2e`、单 Chromium 390×844：触屏拖单地标、鼠标逐一拖路线钉、空白点击添第三站、按钮添第四站再删除、手动地名保护、真实封面上传/清除，以及三形态发布→聊天→打卡均通过。自定义三站坐标与服务端持久数据逐项一致；发现页可见新任务；10 张截图及 `verification.json` 保存于指定 `scratch/stage3-screenshots/`。浏览器 console/page/HTTP 错误为 0，服务与 Chromium 结束即清理。原有 17 张 assets 未改动。
+
+### 阶段 3 增量：九任务插画版种子 v2
+
+新版策展库以 01 §6.3 为准，固定为 3 个单地标、3 条路线、3 个不限地点任务；不限地点精选为跨年共时、上海心愿、交换书单。新数据初始化 5 个开放房（武康秘密机位任务两房、苏州河与上海心愿活跃房、跨年预约房）、8 张多人历史票根（苏州河两张分别用 skyline/golden 首图），仍有暖场聊天与真实打卡播报。跨年预约房开始时间为下一个上海时间 12 月 31 日 23:00；不把尚未发生的跨年伪造为历史票根。
+
+`seed:curated-nine:v2` 在短事务内 upsert 九个策展任务，把旧 `suzhou-sunset` / `anfu-details` / `westbund-breeze` / `midnight-corner` 的所有房间分别接到 `suzhou-postcard` / `anfu-gems` / `westbund-outdoor` / `new-year-eve`，再删除四个旧任务；西岸旧长椅打卡与播报的 stepIndex 从 0 改为 1。既有房间、个人完成凭证、上传文件、用户发布任务、历史内容和日期不重置，幂等响应保持原始结果；旧库的经典落叶房、原夜色记录与开始时间保留，因此与全新种子的房间分布可不同。二次启动不重复迁移。
+
+地图点位使用 WGS84：武康大楼、思南公馆、西岸艺术中心、安福路及乌鲁木齐中路通过 OpenStreetMap / Nominatim 核对；河岸与草坪取相邻示意到达点，不构成步行导航。参考：[武康大楼](https://www.openstreetmap.org/way/293434151)、[思南公馆](https://www.openstreetmap.org/way/494309300)、[西岸艺术中心](https://www.openstreetmap.org/way/307455604)、[安福路](https://www.openstreetmap.org/way/492977116)、[乌鲁木齐中路](https://www.openstreetmap.org/way/47451506)、[邮政博物馆](https://www.openstreetmap.org/node/4443278690)、[外白渡桥](https://www.openstreetmap.org/way/815631996)。地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，ODbL；运行时不请求这些服务。
+
+第一组 6 张封面通过 `server/seed/prepare-illustrations.mjs` 逐张转为 1200×900、质量 86 的 WebP，同时替换三个旧封面别名。新版默认发布封面为 `wukang_perspectives` / `suzhou_postcard` / `night_city`。思南、跨年、上海心愿封面先分别复用旧墙面、夜街、小店图到稳定路径 `sinan_clue.webp` / `new_year_eve.webp` / `city_wish.webp`，其余待补素材继续沿用已有图片；后续组图可直接覆盖同名文件，重跑转换脚本不会覆盖已有占位路径。原始 PNG 目录 `docs/assets/` 忽略入库，详细替换清单见 05。
+
+增量实测记录（2026-12-06）：`typecheck`、`check:boundaries`、`npm test`（28/28，其中 13 条后端用例）、加锁 `build` 全部通过；旧六任务库迁移经过两次重启，用户发布任务、上传、成员与打卡数据保持完整。使用 `flock /tmp/linkus-browser.lock`、单服务 `PORT=3201 LINKUS_DATA_DIR=/tmp/linkus-stage3-illustrations-nine-e2e`、单 Chromium 390×844 验证 9 任务的 3/3/3 分布、6 张高清插画、5 个开放房、苏州河不同票根首图、西岸三站打卡地图，以及跨年 / 上海心愿加入房间后隐藏地图的打卡页。console/page/HTTP 错误为 0，服务与浏览器已清理。指定目录中的 11 / 12 为原视口逐屏截图拼接的两张发现页长图（依次 5 张卡、4 张卡），覆盖全部 9 个任务，附 `illustrations-verification.json` 与复验脚本；01–10 保留此前阶段 3 验收记录。

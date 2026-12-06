@@ -11,27 +11,36 @@ const people: { id: string; nickname: string; days: number; tags: InterestTag[] 
   { id: 'lu', nickname: '陆陆', days: 4, tags: ['night', 'books', 'breeze'] },
 ];
 const notes: Record<string, [string, string][]> = {
+  'wukang-perspectives': [
+    ['wukang_perspectives', '往树荫里退两步，楼角刚好从叶子中间露出来。我的秘密机位在这里。'],
+    ['autumn_wall', '跟着新朋友换到街对面，才发现这栋楼还有这么温柔的一面。'],
+  ],
+  'sinan-clue': [
+    ['sinan_clue', '暗号：顺着墙上的树影走，找那扇被藤蔓藏住的小窗。'],
+    ['autumn_wall', '揭晓啦，原来大家都路过了这块不起眼的红砖转角。'],
+  ],
   'wukang-leaves': [
     ['five_leaves', '最难找的紫红色，竟然藏在邮筒边。'],
     ['autumn_wall', '红砖墙下排开五片叶子，今天的秋天很完整。'],
   ],
-  'suzhou-sunset': [
-    ['suzhou_skyline', '今天的晚霞像橘子汽水，风吹着好舒服。'],
-    ['river_reflect', '老房子在水里像一幅会动的油画。'],
-    ['suzhou_golden', '路灯亮了，我们还是舍不得走。'],
+  'suzhou-postcard': [
+    ['suzhou_skyline', '我抽到胶片暖橘，把今天的晚霞收进第一格明信片。'],
+    ['river_reflect', '水面倒影这一签没白抽，老房子像一幅会动的油画。'],
+    ['suzhou_golden', '光影剪影这格拍好了，三张拼起来，才发现我们看的是同一片晚霞。'],
   ],
-  'anfu-details': [
-    ['anfu_shops', '全场最佳：门口那把留给路人歇脚的小椅子。'],
-    ['reading_desk', '给新朋友挑了本薄薄的散文，地铁上刚好读一篇。'],
-    ['autumn_wall', '墙角的光走得比我们慢，多站了一会儿。'],
+  'anfu-gems': [
+    ['anfu_shops', '我的私藏小店门口有把小椅子，走累了总想在这里坐一会儿。'],
+    ['reading_desk', '队友带路才发现这家小书店，挑本薄散文，地铁上刚好读一篇。'],
+    ['autumn_wall', '今天最被种草的就是这扇小窗，下次来，想试试你推荐的那杯。'],
   ],
-  'westbund-breeze': [
-    ['bridge_rail', '十五分钟没刷手机，居然一点也不难。'],
-    ['river_reflect', '脑子里的待办清单，被风轻轻翻了过去。'],
+  'westbund-outdoor': [
+    ['westbund_outdoor', '第一站抬头晒了会儿太阳，肩膀已经没那么紧了。'],
+    ['river_reflect', '江边歇了五分钟，待办清单被风轻轻翻了过去。'],
+    ['bridge_rail', '走到塔吊下面才发现，今天已经把一整段江风装进口袋。'],
   ],
-  'midnight-corner': [
-    ['night_city', '街角亮着灯的小窗，看了让人很安心。'],
-    ['night_city', '还好这座城市总有一盏灯陪着晚归的人。'],
+  'city-wish': [
+    ['city_wish', '替你去看过了，那家小店还亮着灯，门口的梧桐也还在。'],
+    ['anfu_shops', '帮你尝到那款点心啦，外皮很酥。等你回上海，我们再来一次。'],
   ],
   'weekly-book': [
     ['reading_desk', '《散步去》：想学着把寻常日子过得松一点。'],
@@ -39,7 +48,7 @@ const notes: Record<string, [string, string][]> = {
   ],
 };
 
-/** A single version marker makes initialization safe, atomic and non-destructive on restart. */
+/** Versioned seeds preserve user data and dates across restarts and catalog upgrades. */
 export function seedDatabase(db: Database.Database, now = Date.now()) {
   db.transaction(() => {
     if (db.prepare("SELECT 1 FROM metadata WHERE key = 'seed:v1'").get()) return;
@@ -56,7 +65,7 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
     };
     const checkIn = (roomId: string, userId: string, taskId: string, node: number, time: number) => {
       const task = tasks.find(task => task.id === taskId)!;
-      const [photo, note] = notes[taskId]![node % notes[taskId]!.length]!;
+      const [photo, note] = notes[taskId]![roomId === 'memory-sunset-2' && node === 0 ? 2 : node % notes[taskId]!.length]!;
       const item: CheckIn = { id: eventId(db, 'checkin'), roomId, userId,
         stepIndex: task.type === 'anywhere' ? null : task.type === 'landmark' ? 0 : node % task.steps.length,
         images: [`/seed/${photo}.webp`], note, createdAt: iso(time) };
@@ -78,13 +87,13 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
 
     const history: [string, string, number, string[], string][] = [
       ['memory-leaves-1', 'wukang-leaves', 10, ['aman', 'chen'], '红砖墙下的五种秋天'],
-      ['memory-sunset-1', 'suzhou-sunset', 9, ['chen', 'lin', 'aman'], '晚霞落在外白渡桥的第七分钟'],
-      ['memory-anfu', 'anfu-details', 7, ['lin', 'zhou'], '小店门前，有一把留给路人的椅子'],
-      ['memory-westbund', 'westbund-breeze', 6, ['chen', 'zhou'], '十五分钟，把心事交给江风'],
-      ['memory-night', 'midnight-corner', 3, ['lin', 'lu'], '夜里那扇亮着灯的小窗'],
+      ['memory-sunset-1', 'suzhou-postcard', 9, ['chen', 'lin', 'aman'], '抽到暖橘色，把晚霞寄给你'],
+      ['memory-anfu', 'anfu-gems', 7, ['lin', 'zhou'], '你带路的那家店，我已经偷偷记下'],
+      ['memory-westbund', 'westbund-outdoor', 6, ['chen', 'zhou'], '沿江走三站，把心事交给江风'],
+      ['memory-wish', 'city-wish', 3, ['lin', 'lu'], '替远方的你，走过这条上海小街'],
       ['memory-book', 'weekly-book', 2, ['zhou', 'lu'], '隔着城市，交换一个折角'],
-      ['memory-leaves-2', 'wukang-leaves', 5, ['aman', 'lin'], '风里捡到的最后一片鹅黄'],
-      ['memory-sunset-2', 'suzhou-sunset', 2, ['chen', 'aman', 'lu'], '天黑之前，刚好走到你拍的那道光'],
+      ['memory-perspectives', 'wukang-perspectives', 5, ['aman', 'lin'], '换个机位，认识你眼里的武康大楼'],
+      ['memory-sunset-2', 'suzhou-postcard', 2, ['chen', 'aman', 'lu'], '最后一格，是你镜头里的那道光'],
     ];
     for (const [id, taskId, days, members, title] of history) {
       const start = now - days * DAY - 3_600_000;
@@ -97,12 +106,15 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
       db.prepare('INSERT INTO ticket_memories VALUES (?,?,?,?,?,?)').run(id, title, 'local', 'ready', members.length, iso(first + (members.length - 1) * 60_000));
       feed(id, null, first + DAY, { kind: 'system', event: 'closed', content: '这次小队已归档，回忆留在票根里' });
     }
+    const shanghaiYear = new Date(now + 8 * 3_600_000).getUTCFullYear();
+    const thisNewYear = Date.UTC(shanghaiYear, 11, 31, 15); // Shanghai 12/31 23:00.
+    const nextNewYear = thisNewYear >= now ? thisNewYear : Date.UTC(shanghaiYear + 1, 11, 31, 15);
     const openRooms: [string, string, string[], number, number, string][] = [
-      ['room-wukang-afternoon', 'wukang-leaves', ['aman', 'lin'], 90, 4, '武康路邮筒旁碰头，我背米色帆布包。'],
-      ['room-wukang-tomorrow', 'wukang-leaves', ['zhou'], 1440, 4, '慢慢走，不赶路。'],
-      ['room-suzhou-now', 'suzhou-sunset', ['chen', 'aman', 'lin'], -35, 4, '外白渡桥北口栏杆旁，手里拿杯咖啡。'],
-      ['room-night-now', 'midnight-corner', ['lu', 'zhou', 'chen'], -20, 6, '各自在喜欢的角落，发张照片就算碰头。'],
-      ['room-book-evening', 'weekly-book', ['zhou', 'lu'], 180, 6, '不用读完，带一句喜欢的话来。'],
+      ['room-wukang-afternoon', 'wukang-perspectives', ['aman', 'lin'], 90, 4, '武康大楼街角碰头，我背米色帆布包，拍完一起换机位。'],
+      ['room-wukang-tomorrow', 'wukang-perspectives', ['zhou'], 1440, 4, '每人带一个秘密机位，慢慢走，不赶路。'],
+      ['room-suzhou-now', 'suzhou-postcard', ['chen', 'aman', 'lin'], -35, 4, '外白渡桥北口栏杆旁，手里拿杯咖啡。'],
+      ['room-wish-now', 'city-wish', ['lin', 'zhou', 'chen'], -20, 4, '在这里认领一个心愿，路过时替远方朋友去看看。'],
+      ['room-new-year-eve', 'new-year-eve', ['lu', 'zhou'], (nextNewYear - now) / 60_000, 6, '12 月 31 日晚 11 点见，带一句想留给新年的话来。'],
     ];
     for (const [id, taskId, members, minutes, capacity, note] of openRooms) {
       const start = now + minutes * 60_000;
@@ -110,11 +122,15 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
       // Warm-up conversations are always in the past, even when the room starts tomorrow.
       db.prepare('UPDATE room_members SET joinedAt = ? WHERE roomId = ?').run(iso(now - 50 * 60_000), id);
       db.prepare('UPDATE feed SET createdAt = ? WHERE roomId = ?').run(iso(now - 50 * 60_000), id);
-      feed(id, `demo-${members[0]}`, now - 40 * 60_000, { kind: 'text', content: taskId === 'suzhou-sunset' ? '我到桥边啦，穿米色外套，今天的风刚刚好。' : '先在这里碰个头，慢慢来，不用赶。' });
+      const warmup = taskId === 'suzhou-postcard' ? '我到桥边啦，盲抽到胶片暖橘，你们抽到什么？'
+        : taskId === 'city-wish' ? '我认领了替朋友看看那家老店，今天正好路过。你们想托我带回什么画面？'
+        : taskId === 'new-year-eve' ? '先约好跨年那晚见！我可能在窗边，你们会在哪里迎接新年？'
+        : '先在这里碰个头，慢慢来，不用赶。';
+      feed(id, `demo-${members[0]}`, now - 40 * 60_000, { kind: 'text', content: warmup });
       if (members[1]) feed(id, `demo-${members[1]}`, now - 38 * 60_000, { kind: 'text', content: '收到！已经开始期待今天的小发现了。' });
       if (minutes < 0) {
         checkIn(id, `demo-${members[0]}`, taskId, 0, now - 8 * 60_000);
-        feed(id, `demo-${members[1]}`, now - 5 * 60_000, { kind: 'text', content: taskId === 'suzhou-sunset' ? '这张拍得好好，下一站一起走！' : '好暖，我也去窗边拍一张。' });
+        feed(id, `demo-${members[1]}`, now - 5 * 60_000, { kind: 'text', content: taskId === 'suzhou-postcard' ? '暖橘这格好好看，我带着水面倒影这签，下一站一起走！' : '看到老店还在，好安心。我也去替你探探那家小书店。' });
       }
     }
     db.prepare("INSERT INTO metadata VALUES ('seed:v1',?)").run(iso(now));
@@ -127,5 +143,18 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
       .run(images, JSON.stringify(['/seed/suzhou_skyline.webp']));
     db.prepare("UPDATE feed SET images = ? WHERE roomId = 'memory-sunset-2' AND kind = 'checkin_card' AND checkInId IN (SELECT id FROM check_ins WHERE roomId = 'memory-sunset-2' AND stepIndex = 0 AND images = ?)").run(images, images);
     db.prepare("INSERT INTO metadata VALUES ('seed:distinct-sunset-covers',?)").run(iso(now));
+  }).immediate();
+  db.transaction(() => {
+    if (db.prepare("SELECT 1 FROM metadata WHERE key = 'seed:curated-nine:v2'").get()) return;
+    for (const task of tasks) db.prepare('INSERT INTO tasks VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').run(task.id, JSON.stringify(task));
+    // The old West Bund landmark is the middle bench stop of the new route.
+    db.prepare("UPDATE check_ins SET stepIndex = 1 WHERE stepIndex = 0 AND roomId IN (SELECT id FROM rooms WHERE taskId = 'westbund-breeze')").run();
+    db.prepare("UPDATE feed SET stepIndex = 1 WHERE stepIndex = 0 AND roomId IN (SELECT id FROM rooms WHERE taskId = 'westbund-breeze')").run();
+    for (const [previous, current] of Object.entries({ 'suzhou-sunset': 'suzhou-postcard', 'anfu-details': 'anfu-gems', 'westbund-breeze': 'westbund-outdoor', 'midnight-corner': 'new-year-eve' })) {
+      db.prepare('UPDATE rooms SET taskId = ? WHERE taskId = ?').run(current, previous);
+      db.prepare('DELETE FROM tasks WHERE id = ?').run(previous);
+    }
+    // Existing rooms, memberships, check-ins and immutable idempotent responses survive.
+    db.prepare("INSERT INTO metadata VALUES ('seed:curated-nine:v2',?)").run(iso(now));
   }).immediate();
 }

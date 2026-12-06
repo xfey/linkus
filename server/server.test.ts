@@ -39,7 +39,7 @@ class Client {
     expect(result.status).toBe(200);
     return result.data.user!;
   }
-  async room(taskId = 'suzhou-sunset', capacity = 4) {
+  async room(taskId = 'suzhou-postcard', capacity = 4) {
     const result = await this.call<RoomDetailDTO>('POST', '/rooms', { taskId, capacity, startTime: iso(Date.now() + 3_600_000), meetupNote: '桥边见' });
     expect(result.status).toBe(201);
     return result.data;
@@ -150,8 +150,8 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect(counts()).toEqual(before);
     const anywhere = (await client.call<CreateTaskResultDTO>('POST', '/tasks', input)).data;
     expect(anywhere.task).toMatchObject({ type: 'anywhere', steps: [], district: null, durationMin: 30, coverImage: '/seed/night_city.webp' });
-    const landmark = (await client.call<CreateTaskResultDTO>('POST', '/tasks', { ...input, type: 'landmark', coverImage: '/seed/wukang_road.webp', steps: [{ name: '武康路', coordinate: { lng: 121.435, lat: 31.211 } }] })).data;
-    expect(landmark.task).toMatchObject({ type: 'landmark', district: '徐汇', durationMin: 45, capacityRange: [2, 4] });
+    const landmark = (await client.call<CreateTaskResultDTO>('POST', '/tasks', { ...input, type: 'landmark', steps: [{ name: '武康路', coordinate: { lng: 121.435, lat: 31.211 } }] })).data;
+    expect(landmark.task).toMatchObject({ type: 'landmark', district: '徐汇', durationMin: 45, capacityRange: [2, 4], coverImage: '/seed/wukang_perspectives.webp' });
   });
 
   it('cold-starts a coherent local Shanghai community once and keeps WAL data through restart', async () => {
@@ -163,8 +163,9 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     const users = (await client.call<{ items: User[] }>('GET', '/demo-identities')).data.items;
     expect(users).toHaveLength(5);
     const tasks = (await client.call<TaskListDTO>('GET', '/tasks')).data;
-    expect(tasks.total).toBe(6);
-    expect(new Set(tasks.items.map(item => item.task.type)).size).toBe(3);
+    expect(tasks.total).toBe(9);
+    expect(tasks.facets.types).toEqual({ landmark: 3, route: 3, anywhere: 3 });
+    expect(tasks.items.map(item => item.task.id).sort()).toEqual(['anfu-gems', 'city-wish', 'new-year-eve', 'sinan-clue', 'suzhou-postcard', 'weekly-book', 'westbund-outdoor', 'wukang-leaves', 'wukang-perspectives']);
     expect(tasks.items.reduce((n, item) => n + item.activity.recruitingRoomCount, 0)).toBe(5);
     expect(tasks.items.reduce((n, item) => n + item.activity.footprintCount, 0)).toBe(8);
     expect(tasks.items.some(item => item.activity.recruitingRoomCount === 2)).toBe(true);
@@ -186,14 +187,20 @@ describe('Track A core rules over real HTTP and SQLite', () => {
       }
     }
     const store = getStore();
+    expect(store.room('room-new-year-eve').startTime).toMatch(/-12-31T15:00:00\.000Z$/);
+    expect(Date.parse(store.room('room-new-year-eve').startTime)).toBeGreaterThan(Date.now());
+    expect(store.ticket('memory-sunset-1').heroImage).toBe('/seed/suzhou_skyline.webp');
+    expect(store.ticket('memory-sunset-2').heroImage).toBe('/seed/suzhou_golden.webp');
     expect(store.db.pragma('journal_mode', { simple: true })).toBe('wal');
     expect(store.db.pragma('foreign_key_check')).toEqual([]);
-    const urls = new Set<string>([...catalog.avatars.map(item => item.url), ...tasks.items.map(item => item.task.coverImage), ...store.all<{ images: string }>('SELECT images FROM check_ins').flatMap(row => JSON.parse(row.images) as string[])]);
+    const urls = new Set<string>(['/seed/night_city.webp', ...catalog.avatars.map(item => item.url), ...tasks.items.map(item => item.task.coverImage), ...store.all<{ images: string }>('SELECT images FROM check_ins').flatMap(row => JSON.parse(row.images) as string[])]);
     for (const url of urls) {
       expect(url).toMatch(/^\/seed\/[^/]+\.webp$/);
       const response = await fetch(`${origin}${url}`);
       expect(response.status).toBe(200);
-      expect((await sharp(Buffer.from(await response.arrayBuffer())).metadata()).format).toBe('webp');
+      const metadata = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+      expect(metadata.format).toBe('webp');
+      if (['wukang_perspectives', 'suzhou_postcard', 'westbund_outdoor', 'anfu_shops', 'night_city', 'reading_desk'].some(name => url === `/seed/${name}.webp`)) expect([metadata.width, metadata.height]).toEqual([1200, 900]);
     }
     await client.onboard();
     await client.switch('demo-chen');
@@ -201,9 +208,53 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect(feed.items.some(item => item.kind === 'text')).toBe(true);
     expect(feed.items.some(item => item.kind === 'checkin_card' && item.images.length)).toBe(true);
     await stop(http); closeStores(); await serve();
-    expect((await client.call<TaskListDTO>('GET', '/tasks')).data.total).toBe(6);
+    expect((await client.call<TaskListDTO>('GET', '/tasks')).data.total).toBe(9);
     expect(getStore().one<{ n: number }>('SELECT count(*) AS n FROM rooms')!.n).toBe(13);
     expect((await client.call<SessionDTO>('GET', '/session')).data.user?.id).toBe('demo-chen');
+  });
+
+  it('upgrades the former six-task catalog once without discarding published tasks or participant records', async () => {
+    const client = new Client(); const user = await client.onboard('留下旧记录的人');
+    const image = (await client.image(await png())).data;
+    const published = (await client.call<CreateTaskResultDTO>('POST', '/tasks', {
+      title: '自己的新玩法', description: '把喜欢的光留住。', type: 'landmark', tags: ['photo'], district: null,
+      capacity: 3, startTime: iso(Date.now() + DAY), coverImage: image.url,
+      steps: [{ name: '自己的机位', coordinate: { lng: 121.44, lat: 31.21 } }],
+    })).data;
+    const { room } = await client.room('westbund-outdoor', 2);
+    await client.call('POST', `/rooms/${room.id}/check-ins`, check('旧长椅旁拍下的江面', [image.url], 1));
+    const store = getStore();
+    const originalCheck = store.checkIns(room.id)[0]!;
+    const originalMember = store.member(room.id, user.id);
+    const roomCount = store.one<{ n: number }>('SELECT count(*) AS n FROM rooms')!.n;
+    // Restore the old task IDs and single West Bund bench in this persisted database.
+    store.atomic(() => {
+      store.db.prepare("DELETE FROM metadata WHERE key = 'seed:curated-nine:v2'").run();
+      for (const [previous, current] of Object.entries({ 'suzhou-sunset': 'suzhou-postcard', 'anfu-details': 'anfu-gems', 'westbund-breeze': 'westbund-outdoor', 'midnight-corner': 'new-year-eve' })) {
+        const task = store.task(current);
+        const legacy = previous === 'westbund-breeze' ? { ...task, id: previous, type: 'landmark', steps: [task.steps[1]], capacityRange: [2, 2] } : { ...task, id: previous };
+        store.db.prepare('INSERT INTO tasks VALUES (?,?)').run(previous, JSON.stringify(legacy));
+        store.db.prepare('UPDATE rooms SET taskId = ? WHERE taskId = ?').run(previous, current);
+        store.db.prepare('DELETE FROM tasks WHERE id = ?').run(current);
+      }
+      for (const table of ['check_ins', 'feed']) store.db.prepare(`UPDATE ${table} SET stepIndex = 0 WHERE stepIndex IS NOT NULL AND roomId IN (SELECT id FROM rooms WHERE taskId = 'westbund-breeze')`).run();
+      store.db.prepare("UPDATE rooms SET taskId = 'wukang-leaves' WHERE taskId = 'wukang-perspectives'").run();
+      store.db.prepare("UPDATE rooms SET taskId = 'midnight-corner' WHERE taskId = 'city-wish'").run();
+      store.db.prepare("DELETE FROM tasks WHERE id IN ('wukang-perspectives','sinan-clue','city-wish')").run();
+    });
+    for (let restart = 0; restart < 2; restart++) {
+      await stop(http); closeStores(); await serve();
+      expect((await client.call<TaskListDTO>('GET', '/tasks')).data.total).toBe(10);
+      expect((await client.call<Task>('GET', `/tasks/${published.task.id}`)).data).toEqual(published.task);
+      const restored = (await client.call<RoomDetailDTO>('GET', `/rooms/${room.id}`)).data;
+      expect(restored.task).toMatchObject({ id: 'westbund-outdoor', type: 'route' });
+      expect(restored.myCheckIns).toEqual([{ ...originalCheck, stepIndex: 1 }]);
+      expect(restored.myMembership).toEqual(originalMember);
+      expect(getStore().feedRows(room.id).find(item => item.kind === 'checkin_card')).toMatchObject({ stepIndex: 1, content: originalCheck.note, images: [image.url] });
+      expect(getStore().one<{ n: number }>('SELECT count(*) AS n FROM rooms')!.n).toBe(roomCount);
+      expect(getStore().db.pragma('foreign_key_check')).toEqual([]);
+      expect((await fetch(`${origin}${image.url}`)).status).toBe(200);
+    }
   });
 
   it('enforces same-origin cookie sessions, catalog profiles and explicit demo identity switches', async () => {
@@ -229,7 +280,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect((await client.call<SessionDTO>('GET', '/session', undefined, { cookie: oldCookie })).data.user).toBeNull();
     expect((await client.call('PUT', '/session/identity', { userId: originalId })).status).toBe(403);
     expect((await client.call<Page<TicketSummaryDTO>>('GET', '/users/demo-aman/tickets')).data.total).toBe(4);
-    expect((await client.call('GET', '/rooms/room-book-evening')).status).toBe(403);
+    expect((await client.call('GET', '/rooms/room-new-year-eve')).status).toBe(403);
   });
 
   it('applies AND/OR filters, self-excluding facets, frozen recommendation weights and bound cursors', async () => {
@@ -253,17 +304,17 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     await client.switch('demo-chen');
     expect((await client.call('GET', `/tasks?cursor=${first.nextCursor}`)).status).toBe(400);
     expect((await client.call('GET', '/tasks?cursor=bad')).status).toBe(400);
-    const roomPage = (await client.call<Page<RoomSummaryDTO>>('GET', '/tasks/wukang-leaves/rooms?limit=1')).data;
-    const roomNext = (await client.call<Page<RoomSummaryDTO>>('GET', `/tasks/wukang-leaves/rooms?limit=1&cursor=${roomPage.nextCursor}`)).data;
+    const roomPage = (await client.call<Page<RoomSummaryDTO>>('GET', '/tasks/wukang-perspectives/rooms?limit=1')).data;
+    const roomNext = (await client.call<Page<RoomSummaryDTO>>('GET', `/tasks/wukang-perspectives/rooms?limit=1&cursor=${roomPage.nextCursor}`)).data;
     expect(roomPage.total).toBe(2); expect(roomNext.items[0]?.room.id).not.toBe(roomPage.items[0]?.room.id);
-    const ticketPage = (await client.call<Page<TicketSummaryDTO>>('GET', '/tasks/suzhou-sunset/tickets?limit=1')).data;
-    expect((await client.call<Page<TicketSummaryDTO>>('GET', `/tasks/suzhou-sunset/tickets?limit=1&cursor=${ticketPage.nextCursor}`)).data.items[0]?.roomId).not.toBe(ticketPage.items[0]?.roomId);
+    const ticketPage = (await client.call<Page<TicketSummaryDTO>>('GET', '/tasks/suzhou-postcard/tickets?limit=1')).data;
+    expect((await client.call<Page<TicketSummaryDTO>>('GET', `/tasks/suzhou-postcard/tickets?limit=1&cursor=${ticketPage.nextCursor}`)).data.items[0]?.roomId).not.toBe(ticketPage.items[0]?.roomId);
     // Give the same user >20 personal completions: only the newest 20 contribute, each tag at most five.
     const store = getStore();
     store.atomic(() => {
       for (let i = 0; i < 26; i++) {
         const id = `history-${i}`, time = iso(Date.now() - i * 1000);
-        store.db.prepare("INSERT INTO rooms VALUES (?,?,'demo-chen',?,6,'','closed',?,?)").run(id, i < 20 ? 'weekly-book' : 'suzhou-sunset', time, time, iso(Date.parse(time) + DAY));
+        store.db.prepare("INSERT INTO rooms VALUES (?,?,'demo-chen',?,6,'','closed',?,?)").run(id, i < 20 ? 'weekly-book' : 'suzhou-postcard', time, time, iso(Date.parse(time) + DAY));
         store.db.prepare("INSERT INTO room_members VALUES (?,'demo-chen','host','completed',?,?)").run(id, time, time);
       }
     });
@@ -275,9 +326,9 @@ describe('Track A core rules over real HTTP and SQLite', () => {
   it('serializes capacity competition and handles host transfer, removals, rejoin and last-member closure', async () => {
     const host = new Client(), second = new Client(), third = new Client();
     const h = await host.onboard('房主'), s = await second.onboard('第二位'), t = await third.onboard('第三位');
-    expect((await host.call('POST', '/rooms', { taskId: 'westbund-breeze', capacity: 3, startTime: iso(Date.now() + DAY) })).status).toBe(400);
-    expect((await host.call('POST', '/rooms', { taskId: 'suzhou-sunset', capacity: 4, startTime: iso(Date.now() - 1) })).status).toBe(400);
-    const { room } = await host.room('suzhou-sunset', 2);
+    expect((await host.call('POST', '/rooms', { taskId: 'westbund-outdoor', capacity: 5, startTime: iso(Date.now() + DAY) })).status).toBe(400);
+    expect((await host.call('POST', '/rooms', { taskId: 'suzhou-postcard', capacity: 4, startTime: iso(Date.now() - 1) })).status).toBe(400);
+    const { room } = await host.room('suzhou-postcard', 2);
     const results = await Promise.all([second.call<RoomDetailDTO>('POST', `/rooms/${room.id}/join`, {}), third.call<RoomDetailDTO>('POST', `/rooms/${room.id}/join`, {})]);
     expect(results.map(r => r.status).sort()).toEqual([200, 409]);
     const winner = results[0]!.status === 200 ? second : third, loser = winner === second ? third : second;
@@ -396,7 +447,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     const publicTicket = await new Client().call<TicketCard>('GET', `/tickets/${room.id}`);
     expect(publicTicket.status).toBe(200);
     expect((await a.call<UserProfileDTO>('GET', `/users/${firstUser.id}`)).data.ticketCount).toBe(1);
-    expect((await a.call<Page<TicketSummaryDTO>>('GET', '/tasks/suzhou-sunset/tickets')).data.items.some(item => item.roomId === room.id)).toBe(true);
+    expect((await a.call<Page<TicketSummaryDTO>>('GET', '/tasks/suzhou-postcard/tickets')).data.items.some(item => item.roomId === room.id)).toBe(true);
     expect(getStore().all("SELECT id FROM feed WHERE roomId = ? AND userId = ? AND kind = 'complete_notice'", room.id, firstUser.id)).toHaveLength(1);
     expect((await a.call<MemoryResultDTO>('POST', `/tickets/${room.id}/memory`, {})).data.status).toBe('ready');
     const anywhere = (await a.room('weekly-book', 2)).room.id;

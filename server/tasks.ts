@@ -10,8 +10,8 @@ import type { Store } from './store';
 export function createTask(store: Store, userId: string, input: z.output<typeof createTaskSchema>): CreateTaskResultDTO {
   if (input.coverImage) validateImages(store, userId, [input.coverImage], { allowSeed: true });
   const defaults = {
-    landmark: { cover: 'wukang_road', duration: 45 },
-    route: { cover: 'waibaidu_sunset', duration: 60 },
+    landmark: { cover: 'wukang_perspectives', duration: 45 },
+    route: { cover: 'suzhou_postcard', duration: 60 },
     anywhere: { cover: 'night_city', duration: 30 },
   }[input.type];
   const steps = input.steps.map(step => ({ ...step, id: `step_${randomUUID()}`, prompt: step.prompt || input.description, icebreakerPrompt: '' }));
