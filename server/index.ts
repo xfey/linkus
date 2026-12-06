@@ -86,7 +86,7 @@ export function createApiRouter(): Router {
   route('profile', (req, res) => {
     const user = store.user(param(req, 'userId'));
     return send(res, { user, joinedDays: Math.max(1, Math.floor((Date.now() - Date.parse(user.joinedAt)) / DAY) + 1),
-      ticketCount: store.one<{ count: number }>('SELECT count(*) AS count FROM room_members WHERE userId = ? AND completedAt IS NOT NULL', user.id)!.count });
+      ticketCount: store.userTicketRooms(user.id).length });
   });
   route('userTickets', (req, res) => send(res, discovery.tickets('user', param(req, 'userId'), pageQuerySchema.parse(req.query), viewer(res))));
   route('tasks', (req, res) => send(res, discovery.tasks(taskQuerySchema.parse(req.query), res.locals.user as User | null)));

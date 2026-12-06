@@ -53,7 +53,7 @@ export class Discovery {
     if (kind === 'task') this.store.task(id); else this.store.user(id);
     const rows = kind === 'task'
       ? this.store.all<{ id: string }>('SELECT id FROM rooms WHERE taskId = ? AND firstCompletedAt IS NOT NULL', id)
-      : this.store.all<{ id: string }>('SELECT roomId AS id FROM room_members WHERE userId = ? AND completedAt IS NOT NULL', id);
+      : this.store.userTicketRooms(id);
     const items = rows.map(row => {
       const { timelineCheckIns: _timeline, ...summary } = this.store.ticket(row.id);
       return summary;

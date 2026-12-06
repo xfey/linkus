@@ -280,3 +280,13 @@ HTTP 入口 `createHttpApp` 设置 `app.set('trust proxy', 1)`；单层反代需
 配色升级实测（2026-12-06）：暖亚麻、实色松绿主 CTA、柔雾松绿二级操作与选中态均通过共享 Token 实现，`PillButton` 增加 `tinted`；地图路线 / 标记也读取同一色板，保留已定稿的低饱和底图。`typecheck`、`check:boundaries`、27/27 单测及加锁生产构建通过。单服务 `PORT=3202 LINKUS_DATA_DIR=/tmp/linkus-stage4-e2e` 与单 Chromium 完成真实后端闭环及 23 项默认 / 按压配色断言，console / page / HTTP 错误为 0。最新 14 张截图覆盖并扩充上述目录，附 `verification.json` 和复验脚本；03 是原 390×844 视口逐屏拼接的九任务长图，11 为 1280×860 桌面预览，12–14 补充个人档案、筛选与发布表单。服务和浏览器通过 finally / trap 清理。
 
 视觉校准 v5：`seed:visual-clarity:v5` 仅刷新九个预置任务标题、清空两张种子票根短句、精确清理初次种子时间之前的已知暖场套话。`ticket_memories.title TEXT NOT NULL` 和契约 `aiMemoryTitle: string` 均允许空字符串，无须数据库结构迁移。未配置外部 AI 时直接返回空串；详见 02 的本轮定稿。
+
+### v6 实拍票根与个人墙读取
+
+`seed:real-tickets:v6` 将 `suzhou-postcard` 更新为不限地点（district null、steps 空数组），将 `sinan-clue` 更新为「身边的隐藏角落」及漕河泾开发区点位（WGS84 121.4005, 31.1695），封面为 `caohejing_corner.webp`。当前精选任务分布为 3 个单地标、2 条路线、4 个不限地点。历史票根固定两张，分别为 3 人 / 3 张实拍与 2 人 / 2 张实拍。
+
+迁移在单个事务内更新指定种子任务；只匹配具名历史房间内完成前的原始 demo 图片，保留日期与真实用户记录。仅在没有额外活动时移除 `memory-sinan` 的原始第三位种子成员；进行中明信片房间只更新初次播种前的种子打卡与指定旧热场消息，不改用户上传、成员、房间或幂等响应。版本标记保证重启幂等，票根 updatedAt 更新以刷新旧会话缓存。
+
+`Store.userTicketRooms()` 是公开个人墙列表与计数的共同来源：真实档案用户（demo = 0）合并两张实际存在且已完成的历史票根，再与自己的成员完成记录按 room 去重；示例用户仅按成员记录查询。排序与分页仍由 Discovery 的完成时间 / roomId 游标执行。读取不会创建 room_members 或复制票根；任务足迹与推荐历史继续按实际记录计算。
+
+v6 验收：30/30 单测覆盖旧库幂等迁移、真实记录保留、双用户个人墙成员隔离、分页去重与缺失房间；typecheck、边界检查、加锁生产构建和 17 张高清截图通过。真实浏览器验证 `?from=mine` 打开两张完整实拍时间线、老会话刷新、明信片三处隐藏地图、漕河泾新封面与完整地名；console / page / HTTP ≥400 为 0，验证进程与临时数据已清理。未触碰生产服务或生产数据库。

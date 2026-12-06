@@ -9,7 +9,7 @@ import sharp from 'sharp';
 import type { ApiFailure, ApiSuccess, CatalogDTO, CreateTaskRequest, CreateTaskResultDTO, CheckInResultDTO, CompleteResultDTO, FeedDTO, MemoryResultDTO, Page, RoomDetailDTO, RoomSummaryDTO, SessionDTO, Task, TaskListDTO, TicketCard, TicketSummaryDTO, UploadedImageDTO, User, UserProfileDTO } from '../shared/contracts';
 import { INTEREST_IDS, LIMITS } from '../shared/contracts';
 import { createApiRouter } from './index';
-import { DAY, insertFeed, iso } from './db';
+import { DAY, insertCheckIn, insertFeed, iso } from './db';
 import { closeStores, getStore } from './store';
 
 let root: string;
@@ -39,7 +39,7 @@ class Client {
     expect(result.status).toBe(200);
     return result.data.user!;
   }
-  async room(taskId = 'suzhou-postcard', capacity = 4) {
+  async room(taskId = 'westbund-outdoor', capacity = 4) {
     const result = await this.call<RoomDetailDTO>('POST', '/rooms', { taskId, capacity, startTime: iso(Date.now() + 3_600_000), meetupNote: '桥边见' });
     expect(result.status).toBe(201);
     return result.data;
@@ -165,7 +165,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect(users).toHaveLength(5);
     const tasks = (await client.call<TaskListDTO>('GET', '/tasks')).data;
     expect(tasks.total).toBe(9);
-    expect(tasks.facets.types).toEqual({ landmark: 3, route: 3, anywhere: 3 });
+    expect(tasks.facets.types).toEqual({ landmark: 3, route: 2, anywhere: 4 });
     expect(tasks.items.map(item => item.task.id).sort()).toEqual(['anfu-gems', 'city-wish', 'new-year-eve', 'sinan-clue', 'suzhou-postcard', 'weekly-book', 'westbund-outdoor', 'wukang-leaves', 'wukang-perspectives']);
     expect(tasks.items.reduce((n, item) => n + item.activity.recruitingRoomCount, 0)).toBe(5);
     expect(tasks.items.reduce((n, item) => n + item.activity.footprintCount, 0)).toBe(2);
@@ -193,7 +193,20 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect(store.room('room-new-year-eve').startTime).toMatch(/-12-31T15:00:00\.000Z$/);
     expect(Date.parse(store.room('room-new-year-eve').startTime)).toBeGreaterThan(Date.now());
     expect(store.ticket('memory-sunset-1').timelineCheckIns).toHaveLength(3);
-    expect(store.ticket('memory-sinan').completedMembers).toHaveLength(3);
+    expect(store.ticket('memory-sinan').completedMembers).toHaveLength(2);
+    expect(store.task('suzhou-postcard')).toMatchObject({ type: 'anywhere', district: null, steps: [] });
+    expect(store.task('sinan-clue')).toMatchObject({ title: '身边的隐藏角落', district: '徐汇 · 漕河泾开发区', coverImage: '/seed/caohejing_corner.webp',
+      steps: [{ id: 'caohejing-park', name: '漕河泾开发区', coordinate: { lng: 121.4005, lat: 31.1695 }, prompt: '', icebreakerPrompt: '' }] });
+    for (const [roomId, members, photos, stepIndex] of [
+      ['memory-sunset-1', ['demo-chen', 'demo-lin', 'demo-aman'], ['real_park_walkway', 'real_park_chair', 'real_caohejing_train'], null],
+      ['memory-sinan', ['demo-lin', 'demo-zhou'], ['real_caohejing_train', 'real_train_window'], 0],
+    ] as const) {
+      const ticket = store.ticket(roomId);
+      expect(ticket.completedMembers.map(member => member.user.id)).toEqual(members);
+      expect(ticket.heroImage).toBe(`/seed/${photos[0]}.webp`);
+      expect(ticket.timelineCheckIns.map(item => ({ images: item.images, note: item.note, stepIndex: item.stepIndex })))
+        .toEqual(photos.map(photo => ({ images: [`/seed/${photo}.webp`], note: '', stepIndex })));
+    }
     expect(store.db.pragma('journal_mode', { simple: true })).toBe('wal');
     expect(store.db.pragma('foreign_key_check')).toEqual([]);
     const urls = new Set<string>(['/seed/night_city.webp', ...catalog.avatars.map(item => item.url), ...tasks.items.map(item => item.task.coverImage), ...store.all<{ images: string }>('SELECT images FROM check_ins').flatMap(row => JSON.parse(row.images) as string[])]);
@@ -203,13 +216,18 @@ describe('Track A core rules over real HTTP and SQLite', () => {
       expect(response.status).toBe(200);
       const metadata = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
       expect(metadata.format).toBe('webp');
+      if (url.startsWith('/seed/real_')) {
+        expect([metadata.width, metadata.height]).toEqual([960, 1280]);
+        expect(metadata.orientation).toBeUndefined(); expect(metadata.exif).toBeUndefined();
+      }
       if (url.startsWith('/seed/avatar_')) expect([metadata.width, metadata.height]).toEqual([320, 320]);
-      if (['wukang_perspectives', 'sinan_clue', 'five_leaves', 'suzhou_postcard', 'westbund_outdoor', 'anfu_shops', 'new_year_eve', 'city_wish', 'night_city', 'reading_desk'].some(name => url === `/seed/${name}.webp`)) expect([metadata.width, metadata.height]).toEqual([960, 720]);
+      if (['wukang_perspectives', 'caohejing_corner', 'five_leaves', 'suzhou_postcard', 'westbund_outdoor', 'anfu_shops', 'new_year_eve', 'city_wish', 'night_city', 'reading_desk'].some(name => url === `/seed/${name}.webp`)) expect([metadata.width, metadata.height]).toEqual([960, 720]);
     }
     await client.onboard();
     await client.switch('demo-chen');
     const feed = (await client.call<FeedDTO>('GET', '/rooms/room-suzhou-now/feed')).data;
-    expect(feed.items.some(item => item.kind === 'text')).toBe(true);
+    expect(feed.items.some(item => item.kind === 'text')).toBe(false);
+    expect(feed.items.every(item => item.stepIndex === null)).toBe(true);
     expect(feed.items.some(item => item.kind === 'checkin_card' && item.images.length)).toBe(true);
     await stop(http); closeStores(); await serve();
     expect((await client.call<TaskListDTO>('GET', '/tasks')).data.total).toBe(9);
@@ -260,7 +278,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
       expect(getStore().feedRows(room.id).find(item => item.kind === 'checkin_card')).toMatchObject({ stepIndex: 1, content: originalCheck.note, images: [image.url] });
       expect(getStore().one<{ n: number }>('SELECT count(*) AS n FROM rooms')!.n).toBe(roomCount);
       expect(getStore().one("SELECT 1 FROM rooms WHERE id = 'memory-book'")).toBeUndefined();
-      expect(getStore().ticket('memory-sinan').timelineCheckIns).toHaveLength(3);
+      expect(getStore().ticket('memory-sinan').timelineCheckIns).toHaveLength(2);
       expect(getStore().db.pragma('foreign_key_check')).toEqual([]);
       expect((await fetch(`${origin}${image.url}`)).status).toBe(200);
     }
@@ -279,7 +297,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect(completed.ticket.aiMemoryTitle).toBe('');
     const store = getStore();
     const expectedTitles = {
-      'wukang-perspectives': '武康大楼换机位', 'sinan-clue': '不为人知的角落', 'wukang-leaves': '凑齐五色落叶',
+      'wukang-perspectives': '武康大楼换机位', 'sinan-clue': '身边的隐藏角落', 'wukang-leaves': '凑齐五色落叶',
       'suzhou-postcard': '三张照片组成明信片', 'anfu-gems': '安利一家宝藏小店', 'westbund-outdoor': '西岸轻户外漫步',
       'new-year-eve': '跨年 · 天涯共此时', 'city-wish': '完成一个上海心愿', 'weekly-book': '挑一本这周的书',
     };
@@ -311,6 +329,122 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     }
   });
 
+  it('upgrades v5 histories to real photos once without deleting real or later demo activity', async () => {
+    const client = new Client(); const user = await client.onboard();
+    const photo = (await client.image(await png(), 'real-photo')).data.url;
+    const published = (await client.call<CreateTaskResultDTO>('POST', '/tasks', {
+      title: '自己的玩法', description: '自己写的说明', type: 'anywhere', tags: ['photo'], district: null,
+      capacity: 3, startTime: iso(Date.now() + DAY), steps: [],
+    }, { 'Idempotency-Key': 'real-task' })).data;
+    await client.call('POST', '/rooms/room-suzhou-now/join', {});
+    const ownCheck = (await client.call<CheckInResultDTO>('POST', '/rooms/room-suzhou-now/check-ins', check('我的照片', [photo], null))).data.checkIn;
+    const store = getStore();
+    const seededAt = store.one<{ value: string }>("SELECT value FROM metadata WHERE key = 'seed:v1'")!.value;
+    store.db.prepare("DELETE FROM metadata WHERE key = 'seed:real-tickets:v6'").run();
+    for (const id of ['suzhou-postcard', 'sinan-clue']) {
+      const task = store.task(id);
+      store.db.prepare('UPDATE tasks SET data = ? WHERE id = ?').run(JSON.stringify({ ...task,
+        type: id === 'suzhou-postcard' ? 'route' : 'landmark', title: '旧任务标题', district: '旧地点', coverImage: '/seed/sinan_clue.webp',
+        steps: [{ id: 'old', name: '旧地点', coordinate: { lng: 121.48, lat: 31.24 }, prompt: '旧提示', icebreakerPrompt: '旧提示' }],
+      }), id);
+    }
+    for (const [roomId, names] of [
+      ['memory-sunset-1', ['suzhou_postcard', 'westbund_outdoor', 'night_city']],
+      ['memory-sinan', ['sinan_clue', 'wukang_perspectives']],
+      ['room-suzhou-now', ['suzhou_postcard']],
+    ] as const) {
+      store.checkIns(roomId).filter(item => item.userId.startsWith('demo-')).forEach((item, index) => {
+        const images = JSON.stringify([`/seed/${names[index]}.webp`]), step = roomId === 'memory-sunset-1' ? index : 0;
+        store.db.prepare("UPDATE check_ins SET images = ?, note = '旧种子文案', stepIndex = ? WHERE id = ?").run(images, step, item.id);
+        store.db.prepare("UPDATE feed SET images = ?, content = '旧种子文案', stepIndex = ? WHERE checkInId = ?").run(images, step, item.id);
+      });
+    }
+    const historical = store.room('memory-sinan'), start = Date.parse(historical.startTime);
+    const joinedAt = iso(start - 28 * 60_000), completedAt = iso(Date.parse(historical.firstCompletedAt!) + 2 * 60_000);
+    store.db.prepare("INSERT INTO room_members VALUES ('memory-sinan','demo-lu','member','completed',?,?)").run(joinedAt, completedAt);
+    const oldCheck = { id: 'old-lu-check', roomId: 'memory-sinan', userId: 'demo-lu', stepIndex: 0, images: ['/seed/city_wish.webp'], note: '旧种子文案', createdAt: iso(start + 46 * 60_000) };
+    insertCheckIn(store.db, oldCheck);
+    insertFeed(store.db, { ...oldCheck, id: 'old-lu-photo', kind: 'checkin_card', checkInId: oldCheck.id, content: oldCheck.note });
+    insertFeed(store.db, { ...oldCheck, id: 'old-lu-joined', kind: 'system', event: 'joined', content: '陆陆 加入了小队', images: [], createdAt: joinedAt });
+    insertFeed(store.db, { ...oldCheck, id: 'old-lu-done', kind: 'complete_notice', ticketRoomId: historical.id, content: '', images: [], createdAt: completedAt });
+    // A genuine completion already present in the same historical room must survive.
+    store.db.prepare("INSERT INTO room_members VALUES ('memory-sinan',?,'member','completed',?,?)").run(user.id, iso(), iso());
+    const realHistory = { ...oldCheck, id: 'real-history-check', userId: user.id, images: [photo], note: '用户自己的记录', createdAt: iso() };
+    insertCheckIn(store.db, realHistory);
+    insertFeed(store.db, { ...realHistory, id: 'real-history-feed', kind: 'checkin_card', checkInId: realHistory.id, content: realHistory.note });
+    for (const [id, createdAt] of [['old-bridge', iso(Date.parse(seededAt) - 60_000)], ['later-bridge', iso(Date.parse(seededAt) + 60_000)]] as const) {
+      insertFeed(store.db, { id, roomId: 'room-suzhou-now', userId: 'demo-chen', kind: 'text', content: '我到桥边啦。', images: [], stepIndex: null, createdAt });
+    }
+    const realRows = () => {
+      const db = getStore();
+      return ['room_members', 'check_ins', 'feed'].map(table => db.all(`SELECT * FROM ${table} WHERE userId = ? ORDER BY rowid`, user.id))
+        .concat(['users', 'rooms', 'uploads', 'idempotency'].map(table => db.all(`SELECT * FROM ${table} ORDER BY rowid`)));
+    };
+    const before = realRows(); let after: unknown;
+    for (let restart = 0; restart < 2; restart++) {
+      await stop(http); closeStores(); await serve();
+      const current = getStore();
+      expect(realRows()).toEqual(before);
+      expect(current.task(published.task.id)).toEqual(published.task);
+      expect(current.checkIns('room-suzhou-now', user.id)).toEqual([ownCheck]);
+      expect(current.task('suzhou-postcard')).toMatchObject({ title: '三张照片组成明信片', type: 'anywhere', district: null, steps: [] });
+      expect(current.task('sinan-clue')).toMatchObject({ title: '身边的隐藏角落', district: '徐汇 · 漕河泾开发区', coverImage: '/seed/caohejing_corner.webp' });
+      const postcard = current.ticket('memory-sunset-1'), corner = current.ticket('memory-sinan');
+      expect(postcard.timelineCheckIns.map(item => item.images[0])).toEqual(['/seed/real_park_walkway.webp', '/seed/real_park_chair.webp', '/seed/real_caohejing_train.webp']);
+      expect(postcard.timelineCheckIns.every(item => item.stepIndex === null && item.note === '')).toBe(true);
+      expect(corner.completedMembers.map(member => member.user.id)).toEqual(['demo-lin', 'demo-zhou', user.id]);
+      expect(corner.timelineCheckIns.slice(0, 2).map(item => [item.images[0], item.note, item.stepIndex]))
+        .toEqual([['/seed/real_caohejing_train.webp', '', 0], ['/seed/real_train_window.webp', '', 0]]);
+      expect(corner.heroImage).toBe('/seed/real_caohejing_train.webp');
+      expect(current.checkIns('room-suzhou-now', 'demo-chen')[0]).toMatchObject({ stepIndex: null, note: '' });
+      expect(current.one("SELECT 1 FROM feed WHERE id = 'old-bridge'")).toBeUndefined();
+      expect(current.one("SELECT content FROM feed WHERE id = 'later-bridge'")).toEqual({ content: '我到桥边啦。' });
+      expect((await fetch(`${origin}${photo}`)).status).toBe(200);
+      expect(current.db.pragma('foreign_key_check')).toEqual([]);
+      const snapshot = ['tasks', 'rooms', 'room_members', 'check_ins', 'feed', 'ticket_memories', 'metadata'].map(table => current.all(`SELECT * FROM ${table} ORDER BY rowid`));
+      if (restart === 0) after = snapshot; else expect(snapshot).toEqual(after);
+    }
+  });
+
+  it('merges existing shared histories into real profile walls without creating memberships or duplicate footprints', async () => {
+    const a = new Client(), b = new Client(), anonymous = new Client();
+    const first = await a.onboard(), second = await b.onboard();
+    const before = getStore().all('SELECT * FROM room_members ORDER BY roomId,userId');
+    const expected = ['memory-sinan', 'memory-sunset-1'];
+    for (const [client, user] of [[a, first], [b, second], [anonymous, first]] as const) {
+      expect((await client.call<UserProfileDTO>('GET', `/users/${user.id}`)).data.ticketCount).toBe(2);
+      const wall = (await client.call<Page<TicketSummaryDTO>>('GET', `/users/${user.id}/tickets`)).data;
+      expect(wall.total).toBe(2); expect(wall.items.map(item => item.roomId)).toEqual(expected);
+      expect(wall.items.map(item => item.completedMembers.map(member => member.user.id)))
+        .toEqual([['demo-lin', 'demo-zhou'], ['demo-chen', 'demo-lin', 'demo-aman']]);
+      for (const ticket of wall.items) expect((await client.call<TicketCard>('GET', `/tickets/${ticket.roomId}`)).data.timelineCheckIns.length).toBe(ticket.completedMembers.length);
+    }
+    expect(getStore().all('SELECT * FROM room_members ORDER BY roomId,userId')).toEqual(before);
+    expect((await a.call<UserProfileDTO>('GET', '/users/demo-zhou')).data.ticketCount).toBe(1);
+    const { room } = await a.room();
+    await a.call('POST', `/rooms/${room.id}/complete`, { checkIn: check() });
+    const items: string[] = []; let cursor: string | null = null;
+    do {
+      const result: Page<TicketSummaryDTO> = (await a.call<Page<TicketSummaryDTO>>('GET', `/users/${first.id}/tickets?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)).data;
+      expect(result.total).toBe(3); items.push(...result.items.map(item => item.roomId)); cursor = result.nextCursor;
+    } while (cursor);
+    expect(items).toEqual([room.id, ...expected]);
+    expect((await a.call<UserProfileDTO>('GET', `/users/${first.id}`)).data.ticketCount).toBe(3);
+    // Existing membership in a shared ticket is not counted twice.
+    getStore().db.prepare("UPDATE users SET demo = 0 WHERE id = 'demo-lin'").run();
+    expect((await a.call<Page<TicketSummaryDTO>>('GET', '/users/demo-lin/tickets')).data.items.map(item => item.roomId)).toEqual(expected);
+    await stop(http); closeStores(); await serve();
+    expect((await b.call<SessionDTO>('GET', '/session')).data.user?.id).toBe(second.id);
+    expect((await b.call<UserProfileDTO>('GET', `/users/${second.id}`)).data.ticketCount).toBe(2);
+    for (const id of ['sinan-clue', 'suzhou-postcard']) expect((await b.call<Page<TicketSummaryDTO>>('GET', `/tasks/${id}/tickets`)).data.total).toBe(1);
+    expect(getStore().all('SELECT * FROM room_members WHERE userId = ?', second.id)).toHaveLength(0);
+    getStore().db.prepare("DELETE FROM ticket_memories WHERE roomId = 'memory-sinan'").run();
+    expect((await b.call<UserProfileDTO>('GET', `/users/${second.id}`)).data.ticketCount).toBe(1);
+    for (const table of ['feed', 'check_ins', 'room_members']) getStore().db.prepare(`DELETE FROM ${table} WHERE roomId = 'memory-sinan'`).run();
+    getStore().db.prepare("DELETE FROM rooms WHERE id = 'memory-sinan'").run();
+    expect((await b.call<Page<TicketSummaryDTO>>('GET', `/users/${second.id}/tickets`)).data.items.map(item => item.roomId)).toEqual(['memory-sunset-1']);
+  });
+
   it('enforces same-origin cookie sessions, catalog profiles and explicit demo identity switches', async () => {
     const client = new Client();
     expect((await client.call('GET', '/me/rooms')).status).toBe(401);
@@ -330,7 +464,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect((await client.call('PATCH', '/me', { interestTags: ['photo', 'photo'] })).status).toBe(400);
     expect((await client.call<User>('PATCH', '/me', { nickname: '慢慢走' })).data.nickname).toBe('慢慢走');
     const profile = (await client.call<UserProfileDTO>('GET', `/users/${originalId}`)).data;
-    expect(profile).toMatchObject({ joinedDays: 1, ticketCount: 0 });
+    expect(profile).toMatchObject({ joinedDays: 1, ticketCount: 2 });
     await client.switch('demo-aman');
     expect(client.cookie).not.toBe(oldCookie);
     expect((await client.call<SessionDTO>('GET', '/session', undefined, { cookie: oldCookie })).data.user).toBeNull();
@@ -384,7 +518,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     const h = await host.onboard('房主'), s = await second.onboard('第二位'), t = await third.onboard('第三位');
     expect((await host.call('POST', '/rooms', { taskId: 'westbund-outdoor', capacity: 5, startTime: iso(Date.now() + DAY) })).status).toBe(400);
     expect((await host.call('POST', '/rooms', { taskId: 'suzhou-postcard', capacity: 4, startTime: iso(Date.now() - 1) })).status).toBe(400);
-    const { room } = await host.room('suzhou-postcard', 2);
+    const { room } = await host.room('westbund-outdoor', 2);
     const results = await Promise.all([second.call<RoomDetailDTO>('POST', `/rooms/${room.id}/join`, {}), third.call<RoomDetailDTO>('POST', `/rooms/${room.id}/join`, {})]);
     expect(results.map(r => r.status).sort()).toEqual([200, 409]);
     const winner = results[0]!.status === 200 ? second : third, loser = winner === second ? third : second;
@@ -502,8 +636,8 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect(joined.data.ticket.completedMembers.map(member => member.user.id)).toContain(otherUser.id);
     const publicTicket = await new Client().call<TicketCard>('GET', `/tickets/${room.id}`);
     expect(publicTicket.status).toBe(200);
-    expect((await a.call<UserProfileDTO>('GET', `/users/${firstUser.id}`)).data.ticketCount).toBe(1);
-    expect((await a.call<Page<TicketSummaryDTO>>('GET', '/tasks/suzhou-postcard/tickets')).data.items.some(item => item.roomId === room.id)).toBe(true);
+    expect((await a.call<UserProfileDTO>('GET', `/users/${firstUser.id}`)).data.ticketCount).toBe(3);
+    expect((await a.call<Page<TicketSummaryDTO>>('GET', '/tasks/westbund-outdoor/tickets')).data.items.some(item => item.roomId === room.id)).toBe(true);
     expect(getStore().all("SELECT id FROM feed WHERE roomId = ? AND userId = ? AND kind = 'complete_notice'", room.id, firstUser.id)).toHaveLength(1);
     expect((await a.call<MemoryResultDTO>('POST', `/tickets/${room.id}/memory`, {})).data.status).toBe('ready');
     const anywhere = (await a.room('weekly-book', 2)).room.id;

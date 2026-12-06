@@ -3,6 +3,8 @@ import type { CheckIn, InterestTag, RoomFeedItem, User } from '../../shared/cont
 import { DAY, eventId, insertCheckIn, insertFeed, iso } from '../db';
 import { catalog, tasks } from './catalog';
 
+export const sharedHistoryRoomIds = ['memory-sunset-1', 'memory-sinan'] as const;
+
 const people: { id: string; nickname: string; days: number; tags: InterestTag[] }[] = [
   { id: 'aman', nickname: '阿满', days: 28, tags: ['walk', 'photo', 'books'] },
   { id: 'chen', nickname: '小陈', days: 21, tags: ['photo', 'coffee', 'walk'] },
@@ -16,18 +18,17 @@ const notes: Record<string, [string, string][]> = {
     ['autumn_wall', '跟着新朋友换到街对面，才发现这栋楼还有这么温柔的一面。'],
   ],
   'sinan-clue': [
-    ['sinan_clue', '暗号：顺着墙上的树影走，找那扇被藤蔓藏住的小窗。'],
-    ['wukang_perspectives', '树影给这扇小窗描了一圈边，猜猜我停在哪个转角？'],
-    ['city_wish', '找到啦，原来你说的秘密就藏在这一抹墨绿里。'],
+    ['real_caohejing_train', ''],
+    ['real_train_window', ''],
   ],
   'wukang-leaves': [
     ['five_leaves', '最难找的紫红色，竟然藏在邮筒边。'],
     ['autumn_wall', '红砖墙下排开五片叶子，今天的秋天很完整。'],
   ],
   'suzhou-postcard': [
-    ['suzhou_postcard', '我抽到胶片暖橘，把今天的晚霞收进第一格明信片。'],
-    ['westbund_outdoor', '水面倒影这一签没白抽，晚风把金光揉进了河面。'],
-    ['night_city', '最后一格留给入夜后的街角，三张明信片拼好，刚好道别。'],
+    ['real_park_walkway', ''],
+    ['real_park_chair', ''],
+    ['real_caohejing_train', ''],
   ],
   'anfu-gems': [
     ['anfu_shops', '我的私藏小店门口有把小椅子，走累了总想在这里坐一会儿。'],
@@ -82,7 +83,7 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
   const seedHistory = () => {
     const history: [string, string, number, string[], string][] = [
       ['memory-sunset-1', 'suzhou-postcard', 9, ['chen', 'lin', 'aman'], ''],
-      ['memory-sinan', 'sinan-clue', 3, ['lin', 'zhou', 'lu'], ''],
+      ['memory-sinan', 'sinan-clue', 3, ['lin', 'zhou'], ''],
     ];
     for (const [id, taskId, days, members, title] of history) {
       if (db.prepare('SELECT 1 FROM rooms WHERE id = ?').get(id)) continue;
@@ -119,12 +120,11 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
       // Warm-up conversations are always in the past, even when the room starts tomorrow.
       db.prepare('UPDATE room_members SET joinedAt = ? WHERE roomId = ?').run(iso(now - 50 * 60_000), id);
       db.prepare('UPDATE feed SET createdAt = ? WHERE roomId = ?').run(iso(now - 50 * 60_000), id);
-      const warmup = taskId === 'suzhou-postcard' ? '我到桥边啦。'
-        : taskId === 'city-wish' ? '今天正好路过那家老店。' : '';
+      const warmup = taskId === 'city-wish' ? '今天正好路过那家老店。' : '';
       if (warmup) feed(id, `demo-${members[0]}`, now - 40 * 60_000, { kind: 'text', content: warmup });
       if (minutes < 0) {
         checkIn(id, `demo-${members[0]}`, taskId, 0, now - 8 * 60_000);
-        feed(id, `demo-${members[1]}`, now - 5 * 60_000, { kind: 'text', content: taskId === 'suzhou-postcard' ? '下一站一起走！' : '我也去看看那家小书店。' });
+        if (taskId === 'city-wish') feed(id, `demo-${members[1]}`, now - 5 * 60_000, { kind: 'text', content: '我也去看看那家小书店。' });
       }
     }
     db.prepare("INSERT INTO metadata VALUES ('seed:v1',?)").run(iso(now));
@@ -222,5 +222,67 @@ export function seedDatabase(db: Database.Database, now = Date.now()) {
       AND createdAt < (SELECT value FROM metadata WHERE key = 'seed:v1')`);
     for (const content of formerMessages) removeSeedMessage.run(content);
     db.prepare("INSERT INTO metadata VALUES ('seed:visual-clarity:v5',?)").run(iso(now));
+  }).immediate();
+  db.transaction(() => {
+    if (db.prepare("SELECT 1 FROM metadata WHERE key = 'seed:real-tickets:v6'").get()) return;
+    for (const task of tasks.filter(task => ['suzhou-postcard', 'sinan-clue'].includes(task.id))) {
+      db.prepare('UPDATE tasks SET data = ? WHERE id = ?').run(JSON.stringify(task), task.id);
+    }
+    // Match only original demo photos in these named seed rooms. Later check-ins,
+    // uploads and every real user's participation remain untouched.
+    const replacePhoto = (roomId: string, userId: string, before: string, previous: string[], photo: string, stepIndex: number | null) => {
+      const rows = db.prepare(`SELECT id, images FROM check_ins WHERE roomId = ? AND userId = ? AND createdAt < ?
+        AND EXISTS (SELECT 1 FROM users WHERE id = ? AND demo = 1)`)
+        .all(roomId, userId, before, userId) as { id: string; images: string }[];
+      for (const row of rows) {
+        if (![...previous, photo].some(name => row.images === JSON.stringify([`/seed/${name}.webp`]))) continue;
+        const images = JSON.stringify([`/seed/${photo}.webp`]);
+        db.prepare("UPDATE check_ins SET images = ?, note = '', stepIndex = ? WHERE id = ?").run(images, stepIndex, row.id);
+        db.prepare("UPDATE feed SET images = ?, content = '', stepIndex = ? WHERE checkInId = ? AND kind = 'checkin_card'")
+          .run(images, stepIndex, row.id);
+      }
+    };
+    for (const [roomId, taskId, members, formerImages] of [
+      ['memory-sunset-1', 'suzhou-postcard', ['chen', 'lin', 'aman'], ['suzhou_postcard', 'westbund_outdoor', 'night_city']],
+      ['memory-sinan', 'sinan-clue', ['lin', 'zhou'], ['sinan_clue', 'wukang_perspectives']],
+    ] as const) {
+      const room = db.prepare('SELECT firstCompletedAt FROM rooms WHERE id = ? AND taskId = ? AND firstCompletedAt IS NOT NULL')
+        .get(roomId, taskId) as { firstCompletedAt: string } | undefined;
+      if (!room) continue;
+      members.forEach((member, index) => {
+        const legacy = taskId === 'suzhou-postcard' ? ['suzhou_skyline', 'river_reflect', 'suzhou_golden'][index]! : 'autumn_wall';
+        replacePhoto(roomId, `demo-${member}`, room.firstCompletedAt, [formerImages[index]!, legacy], notes[taskId]![index]![0], taskId === 'suzhou-postcard' ? null : 0);
+      });
+      db.prepare("UPDATE ticket_memories SET title = '', source = 'local', status = 'ready', revision = revision + 1, updatedAt = max(updatedAt, ?) WHERE roomId = ?")
+        .run(iso(now), roomId);
+    }
+    // Retire only the original third seeded participant, and only if no later or
+    // user-authored activity exists under that identity in this historical room.
+    const formerMember = db.prepare(`SELECT m.joinedAt, m.completedAt FROM room_members m JOIN rooms r ON r.id = m.roomId
+      JOIN users u ON u.id = m.userId WHERE m.roomId = 'memory-sinan' AND r.taskId = 'sinan-clue'
+      AND m.userId = 'demo-lu' AND u.demo = 1 AND m.role = 'member' AND m.status = 'completed'
+      AND m.completedAt = strftime('%Y-%m-%dT%H:%M:%fZ', r.firstCompletedAt, '+2 minutes')`)
+      .get() as { joinedAt: string; completedAt: string } | undefined;
+    if (formerMember) {
+      const checks = db.prepare("SELECT id, images, createdAt FROM check_ins WHERE roomId = 'memory-sinan' AND userId = 'demo-lu'")
+        .all() as { id: string; images: string; createdAt: string }[];
+      const messages = db.prepare("SELECT id, kind, event, checkInId, createdAt FROM feed WHERE roomId = 'memory-sinan' AND userId = 'demo-lu'")
+        .all() as { id: string; kind: string; event: string | null; checkInId: string | null; createdAt: string }[];
+      if (checks.length === 1 && checks[0]!.images === JSON.stringify(['/seed/city_wish.webp']) && checks[0]!.createdAt < formerMember.completedAt
+        && messages.every(message => (message.kind === 'checkin_card' && message.checkInId === checks[0]!.id && message.createdAt === checks[0]!.createdAt)
+          || (message.kind === 'system' && message.event === 'joined' && message.createdAt === formerMember.joinedAt)
+          || (message.kind === 'complete_notice' && message.createdAt === formerMember.completedAt))) {
+        for (const message of messages) db.prepare('DELETE FROM feed WHERE id = ?').run(message.id);
+        db.prepare('DELETE FROM check_ins WHERE id = ?').run(checks[0]!.id);
+        db.prepare("DELETE FROM room_members WHERE roomId = 'memory-sinan' AND userId = 'demo-lu'").run();
+      }
+    }
+    const seededAt = (db.prepare("SELECT value FROM metadata WHERE key = 'seed:v1'").get() as { value: string }).value;
+    replacePhoto('room-suzhou-now', 'demo-chen', seededAt, ['suzhou_postcard', 'suzhou_skyline'], 'real_park_walkway', null);
+    for (const content of ['我到桥边啦。', '下一站一起走！', '我到桥边啦，盲抽到胶片暖橘，你们抽到什么？', '暖橘这格好好看，我带着水面倒影这签，下一站一起走！']) {
+      db.prepare(`DELETE FROM feed WHERE roomId = 'room-suzhou-now' AND kind = 'text' AND content = ?
+        AND userId IN ('demo-chen','demo-aman','demo-lin') AND createdAt < ?`).run(content, seededAt);
+    }
+    db.prepare("INSERT INTO metadata VALUES ('seed:real-tickets:v6',?)").run(iso(now));
   }).immediate();
 }

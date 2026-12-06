@@ -128,7 +128,7 @@
 - `sinan_clue.webp` 暂复用现有 `autumn_wall.webp`，`five_leaves.webp` 保留现图；`new_year_eve.webp` 暂复用夜街插画、`city_wish.webp` 暂复用小店插画。剩余历史打卡素材继续占位，后续可直接覆盖同名文件；重跑转换脚本会保留已存在的占位路径，避免覆盖后续新图。
 - `docs/assets/` 已加入 `.gitignore`，原始 PNG 仅留本地；仓库只提交压缩图、转换脚本与文档。此记录表示 Demo 素材接入与 Git 推送，不涉及服务部署。
 
-### 阶段 4 全量接入
+### 阶段 4 全量接入（历史记录，最新实拍见下文）
 
 10 张统一输出 960×720（4:3）、WebP quality 82 / effort 6，Mitchell 缩放抑制细碎纹理的编码体积，保留手机端可见细节。发现页以 16:10 居中裁切展示。原始 PNG 不入 Git；三个旧封面别名同步更新。下表为实际文件体积，复杂街景略高于约 100 KiB 的目标，保持指定编码质量。
 
@@ -148,3 +148,17 @@
 10 张合计 **783.6 KiB**。
 
 历史完成任务仅保留 **2 个**：`suzhou-postcard` 三站各一张图（`suzhou_postcard` / `westbund_outdoor` / `night_city`），`sinan-clue` 三位队友各一张细节图（`sinan_clue` / `wukang_perspectives` / `city_wish`）。这些历史图暂复用现有 WebP，待专用实拍或插画到位后替换；其他任务不再预置历史票根。
+
+### v6 实拍与新封面接入
+
+运行 `node server/seed/prepare-real-tickets.mjs`，Sharp 串行处理，先 rotate 校正 EXIF。四张 JPG 限制最长边 1280px（不放大）、WebP q82；正式漕河泾封面输出 960×720、WebP q84。只提交压缩 WebP 与脚本，`docs/realimg/`、`docs/assets/` 原图均忽略。
+
+| 本地来源 | 压缩资产 | 尺寸 | 字节 |
+| --- | --- | --- | ---: |
+| `docs/realimg/20261206-174425.jpg` | `real_caohejing_train.webp` | 960×1280 | 327562 |
+| `docs/realimg/20261206-174445.jpg` | `real_train_window.webp` | 960×1280 | 139318 |
+| `docs/realimg/20261206-174452.jpg` | `real_park_chair.webp` | 960×1280 | 419864 |
+| `docs/realimg/20261206-174502.jpg` | `real_park_walkway.webp` | 960×1280 | 460792 |
+| `docs/assets/imgset3-1.png` | `caohejing_corner.webp` | 960×720 | 140442 |
+
+`memory-sunset-1` 按小陈 / 林夕 / 阿满顺序展示 walkway / chair / train；`memory-sinan` 按林夕 / 小舟顺序展示 train / window。第一张为各自首图，note 与 aiMemoryTitle 均为空；`sinan-clue` 使用新封面，`suzhou-postcard` 保留原明信片封面并改为不限地点。

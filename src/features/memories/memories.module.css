@@ -44,7 +44,8 @@
 .photoGrid[data-count='3'] > button:first-child { grid-column: 1 / -1; }
 .photoGrid > button { padding: 0; border: 0; background: var(--color-group); min-width: 0; min-height: 44px; }
 .photoGrid img { width: 100%; aspect-ratio: 1.2; object-fit: cover; }
-.photoGrid[data-count='1'] img, .photoGrid[data-count='3'] > button:first-child img { aspect-ratio: 4 / 3; }
+.photoGrid[data-count='1'] img { aspect-ratio: auto; max-height: 440px; object-fit: contain; }
+.photoGrid[data-count='3'] > button:first-child img { aspect-ratio: 4 / 3; }
 .photoGrid > button:focus-visible { outline-offset: -4px; }
 .note { padding: 12px 0 0; font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .joinPosition { position: absolute; z-index: var(--z-controls); bottom: calc(20px + var(--safe-bottom)); left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
