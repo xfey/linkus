@@ -237,6 +237,80 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect((await client.call<SessionDTO>('GET', '/session')).data.user?.id).toBe('demo-chen');
   });
 
+  it.each(['fresh', 'upgraded'])('seeds one AI hint per active example room in a %s database, without repeating on restart', async mode => {
+    const client = new Client(); await client.onboard('林夕');
+    const store = getStore();
+    if (mode === 'upgraded') {
+      store.db.prepare("DELETE FROM metadata WHERE key = 'seed:active-ai-hint:v7'").run();
+      store.db.prepare("DELETE FROM feed WHERE kind = 'assistant'").run();
+      // An existing user's later message must survive and remain before the hint,
+      // even if the server clock has moved back since that message was written.
+      insertFeed(store.db, { id: 'real-later-message', roomId: 'room-suzhou-now', kind: 'text', userId: 'demo-lin',
+        content: '我来补一张细节。', images: [], stepIndex: null, createdAt: iso(Date.now() + 60_000) });
+    }
+    const originalFeed = store.all("SELECT * FROM feed WHERE kind != 'assistant' ORDER BY id");
+    const participation = () => ['users', 'rooms', 'room_members', 'check_ins', 'ticket_memories', 'uploads', 'idempotency']
+      .map(table => getStore().all(`SELECT * FROM ${table} ORDER BY rowid`));
+    const originalParticipation = participation();
+    let seeded: unknown;
+    for (let restart = 0; restart < 3; restart++) {
+      if (mode === 'upgraded' || restart > 0) { await stop(http); closeStores(); await serve(); }
+      const current = getStore();
+      for (const [roomId, content] of [
+        ['room-suzhou-now', '已有第一格，剩下两张可以补中景和细节。'],
+        ['room-wish-now', '认领心愿后拍张现场回执照发群里。'],
+      ] as const) {
+        expect(current.room(roomId).status).toBe('active');
+        const response = await client.call<FeedDTO>('GET', `/rooms/${roomId}/feed`);
+        expect(response.status).toBe(200);
+        const items = response.data.items, hints = items.filter(item => item.kind === 'assistant');
+        expect(hints).toHaveLength(1);
+        expect(hints[0]).toMatchObject({ content, userId: null, user: null, images: [], stepIndex: null });
+        expect(items.at(-1)).toEqual(hints[0]);
+        expect(Date.parse(hints[0]!.createdAt)).toBeGreaterThan(Date.parse(items.at(-2)!.createdAt));
+        expect(items.some(item => item.kind === 'checkin_card')).toBe(true);
+      }
+      expect(current.room('room-wukang-afternoon').status).toBe('recruiting');
+      expect(current.all("SELECT roomId FROM feed WHERE kind = 'assistant' ORDER BY roomId"))
+        .toEqual([{ roomId: 'room-suzhou-now' }, { roomId: 'room-wish-now' }]);
+      expect(current.all("SELECT * FROM feed WHERE kind != 'assistant' ORDER BY id")).toEqual(originalFeed);
+      expect(participation()).toEqual(originalParticipation);
+      const state = [current.all('SELECT * FROM feed ORDER BY id'), current.one("SELECT value FROM metadata WHERE key = 'seed:active-ai-hint:v7'")];
+      expect(state[1]).toBeDefined();
+      if (restart === 0) seeded = state; else expect(state).toEqual(seeded);
+    }
+  });
+
+  it.each(['closed', 'recruiting', 'overdue', 'no check-ins', 'missing', 'already assisted'])('skips a %s example room during the AI hint upgrade', async scenario => {
+    const store = getStore(), roomId = 'room-suzhou-now';
+    store.db.prepare("DELETE FROM metadata WHERE key = 'seed:active-ai-hint:v7'").run();
+    store.db.prepare("DELETE FROM feed WHERE kind = 'assistant'").run();
+    if (scenario === 'closed') store.db.prepare("UPDATE rooms SET status = 'closed' WHERE id = ?").run(roomId);
+    if (scenario === 'recruiting') store.db.prepare("UPDATE rooms SET status = 'recruiting', startTime = ? WHERE id = ?").run(iso(Date.now() + DAY), roomId);
+    if (scenario === 'overdue') store.db.prepare('UPDATE rooms SET firstCompletedAt = ?, autoCloseAt = ? WHERE id = ?')
+      .run(iso(Date.now() - 2 * DAY), iso(Date.now() - DAY), roomId);
+    if (scenario === 'no check-ins' || scenario === 'missing') {
+      store.db.prepare('DELETE FROM feed WHERE roomId = ?').run(roomId);
+      store.db.prepare('DELETE FROM check_ins WHERE roomId = ?').run(roomId);
+      if (scenario === 'missing') {
+        store.db.prepare('DELETE FROM room_members WHERE roomId = ?').run(roomId);
+        store.db.prepare('DELETE FROM rooms WHERE id = ?').run(roomId);
+      }
+    }
+    if (scenario === 'already assisted') insertFeed(store.db, { id: 'existing-assistant', roomId, kind: 'assistant', userId: null,
+      content: '试试把近处树叶放进画面。', images: [], stepIndex: null, createdAt: iso() });
+    const previous = store.feedRows(roomId);
+    for (let restart = 0; restart < 2; restart++) {
+      await stop(http); closeStores(); await serve();
+      const current = getStore();
+      // The normal startup sweep may add an archive notice for an overdue room.
+      expect(current.feedRows(roomId).filter(item => item.kind !== 'system' || item.event !== 'closed')).toEqual(previous);
+      expect(current.feedRows('room-wish-now').filter(item => item.kind === 'assistant')).toHaveLength(1);
+      expect(current.feedRows('room-wukang-afternoon').some(item => item.kind === 'assistant')).toBe(false);
+      expect(current.db.pragma('foreign_key_check')).toEqual([]);
+    }
+  });
+
   it('upgrades the former six-task catalog once without discarding published tasks or participant records', async () => {
     const client = new Client(); const user = await client.onboard('留下旧记录的人');
     const image = (await client.image(await png())).data;
