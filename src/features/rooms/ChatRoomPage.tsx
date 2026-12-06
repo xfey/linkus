@@ -28,7 +28,7 @@ function TaskFloat({ detail }: { detail: RoomDetailDTO }) {
     <LiquidGlass shape="card" density="light" className={styles.taskGlass} data-testid="task-float">
       <Link className={styles.taskLink} data-anywhere={task.type === 'anywhere'} to={completed ? routes.ticket(room.id, 'chat') : routes.checkIn(room.id)}>
         <div className={styles.taskWords}>
-          {task.type === 'anywhere' ? <><p className={styles.taskMeta}><Globe2 size={13} />不限地点 · {startLabel(room.startTime)} · {members.length} 人同房</p><p className={styles.taskTitle}>{task.hook}</p></> :
+          {task.type === 'anywhere' ? <><p className={styles.taskMeta}><Globe2 size={13} />不限地点 · {startLabel(room.startTime)} · {members.length} 人在队伍中</p><p className={styles.taskTitle}>{task.hook}</p></> :
             <><p className={styles.taskTitle}><span className={styles.pineDot} />{step?.name ?? task.title}</p>
               <div className={styles.taskProgress}>{task.type === 'route' && <div className={styles.progressDots} aria-label={`已打卡 ${checked.size} / ${task.steps.length} 站`}>{task.steps.map((s, i) => <span key={s.id} data-done={checked.has(i)} data-current={i === index}>{checked.has(i) ? <Check size={10} /> : i + 1}</span>)}</div>}<span>{startLabel(room.startTime)}</span></div></>}
         </div>
@@ -76,7 +76,7 @@ function RoomMenu({ detail, open, close }: { detail: RoomDetailDTO; open: boolea
     void cache.invalidateQueries({ queryKey: queryKeys.scope(scope) });
     setRemoving(null);
   });
-  return <BottomSheet open={open} onClose={close} title="小队里的朋友" description={`${startLabel(detail.room.startTime)} · ${detail.members.length} 人同房`}>
+  return <BottomSheet open={open} onClose={close} title="小队里的朋友" description={`${startLabel(detail.room.startTime)} · ${detail.members.length} 人在队伍中`}>
     {detail.room.meetupNote && <p className={styles.meetupNote}>{detail.room.meetupNote}</p>}
     <ul className={styles.memberList}>{detail.members.map(({ member, user }) => <li key={user.id}>
       <button type="button" className={styles.memberProfile} onClick={() => { close(); openUser(user.id); }}><Avatar user={user} size={40} /><span>{user.nickname}<small>{member.role === 'host' ? '房主' : member.completedAt ? '已留下票根' : '同行中'}</small></span></button>

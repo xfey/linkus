@@ -48,6 +48,7 @@ export interface Room {
   /** Null only when the last present member has left and the room is closed. */
   hostUserId: Id | null;
   startTime: ISODateTime;
+  /** Legacy storage value (1–6), retained for existing SQLite files; never limits joining. */
   capacity: number;
   meetupNote: string;
   status: 'recruiting' | 'active' | 'closed';

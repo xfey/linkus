@@ -16,6 +16,9 @@ import styles from './discovery.module.css';
 const taskTypes: { id: TaskType; label: string }[] = [
   { id: 'route', label: '路线' }, { id: 'landmark', label: '单地标' }, { id: 'anywhere', label: '不限地点' },
 ];
+const durations: { id: NonNullable<TaskFilters['duration']>; label: string }[] = [
+  { id: 'under45', label: '45 分钟内' }, { id: 'under60', label: '1 小时内' }, { id: 'over60', label: '1 小时以上' },
+];
 function toggle<T extends string>(values: T[] | undefined, value: T): T[] | undefined {
   const next = values?.includes(value) ? values.filter(item => item !== value) : [...(values ?? []), value].sort();
   return next.length ? next : undefined;
@@ -32,9 +35,11 @@ function FilterPanel({ filters, onChange, catalog, total, fetching }: {
         {type.label}
       </button>)}
     </div></fieldset>
+    <fieldset className={styles.filterGroup}><legend>时长</legend><div className={styles.chips}>
+      {durations.map(value => <button key={value.id} type="button" className={styles.filterChip} aria-pressed={filters.duration === value.id}
+        onClick={() => onChange({ ...filters, duration: filters.duration === value.id ? undefined : value.id })}>{value.label}</button>)}
+    </div></fieldset>
     <fieldset className={styles.filterGroup}><legend>组队</legend><div className={styles.chips}>
-      {(['solo', 'group'] as const).map(value => <button key={value} type="button" className={styles.filterChip} aria-pressed={filters.participation === value}
-        onClick={() => onChange({ ...filters, participation: filters.participation === value ? undefined : value })}>{value === 'solo' ? '单人' : '多人'}</button>)}
       <button type="button" className={styles.filterChip} aria-pressed={filters.recruitingOnly ?? false}
         onClick={() => onChange({ ...filters, recruitingOnly: filters.recruitingOnly ? undefined : true })}>
         {filters.recruitingOnly ? <Check size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}组队中
@@ -74,7 +79,7 @@ export function DiscoverPage() {
   useRefreshSessionOnError(tasks.error);
   const firstPage = tasks.data?.pages[0];
   const items = [...new Map(tasks.data?.pages.flatMap(page => page.items).map(item => [item.task.id, item])).values()];
-  const filterCount = (filters.types?.length ?? 0) + (filters.tags?.length ?? 0) + Number(Boolean(filters.participation)) + Number(Boolean(filters.recruitingOnly));
+  const filterCount = (filters.types?.length ?? 0) + (filters.tags?.length ?? 0) + Number(Boolean(filters.duration)) + Number(Boolean(filters.recruitingOnly));
 
   useEffect(() => {
     if (!filterOpen) return;
@@ -90,7 +95,7 @@ export function DiscoverPage() {
   return <section className="page">
     <div className={styles.filterAnchor} ref={anchor}>
       <header className={styles.header}>
-        <div className={styles.heading}><BrandMark size={30} /><h1>LinkUs</h1><span className={styles.city}>上海</span></div>
+        <div className={styles.heading}><BrandMark size={30} /><h1>碰头</h1><span className={styles.city}>上海</span></div>
         <div className={styles.headerActions}>
           <button type="button" className={`icon-button ${styles.headerButton}`} aria-label="发个新玩法" onClick={() => { setFilterOpen(false); openCreateTask(); }}><Plus size={22} strokeWidth={1.5} /></button>
           <button ref={filterButton} type="button" className={`${styles.headerButton} ${styles.filterButton}`} aria-expanded={filterOpen} aria-controls={panelId}

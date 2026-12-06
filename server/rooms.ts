@@ -24,9 +24,9 @@ export class Rooms {
   create(userId: string, input: CreateRoomRequest) {
     const task = this.store.task(input.taskId), start = Date.parse(input.startTime);
     if (!Number.isFinite(start) || start < Date.now()) fail(400, 'VALIDATION_ERROR', '开始时间要选在现在之后');
-    if (input.capacity < task.capacityRange[0] || input.capacity > task.capacityRange[1]) fail(400, 'VALIDATION_ERROR', '人数要在任务建议范围内');
     const id = `room_${randomUUID()}`, now = iso();
-    this.store.db.prepare('INSERT INTO rooms VALUES (?,?,?,?,?,?,?,NULL,NULL)').run(id, task.id, userId, iso(start), input.capacity, input.meetupNote ?? '', start <= Date.now() ? 'active' : 'recruiting');
+    // Keep the old SQLite CHECK valid; this legacy column no longer limits membership.
+    this.store.db.prepare('INSERT INTO rooms VALUES (?,?,?,?,?,?,?,NULL,NULL)').run(id, task.id, userId, iso(start), input.capacity ?? 6, input.meetupNote ?? '', start <= Date.now() ? 'active' : 'recruiting');
     this.store.db.prepare("INSERT INTO room_members VALUES (?,?,'host','joined',?,NULL)").run(id, userId, now);
     this.store.system(id, userId, 'joined', `${this.store.user(userId).nickname} 开好了小队`);
     return this.store.detail(id, userId);
@@ -36,7 +36,6 @@ export class Rooms {
     if (room.status === 'closed') fail(409, 'ROOM_CLOSED', '这个小队已经归档了');
     if (me?.status === 'removed') fail(403, 'MEMBER_REMOVED', '可以挑一个其他小队一起玩');
     if (present(me?.status)) return this.store.detail(roomId, userId);
-    if (this.store.members(roomId).length >= room.capacity) fail(409, 'ROOM_FULL', '这间已经满啦，看看其他小队吧');
     this.store.db.prepare(`INSERT INTO room_members VALUES (?,?,'member','joined',?,NULL)
       ON CONFLICT(roomId,userId) DO UPDATE SET role='member',status=CASE WHEN completedAt IS NULL THEN 'joined' ELSE 'completed' END,joinedAt=excluded.joinedAt`)
       .run(roomId, userId, iso());

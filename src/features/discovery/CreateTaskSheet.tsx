@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CalendarDays, ChevronDown, ImagePlus, X } from 'lucide-react';
+import { CalendarDays, ImagePlus, X } from 'lucide-react';
 import { createTaskSchema, LIMITS } from '../../../shared/contracts';
 import type { CreateTaskRequest, InterestTag, TaskType } from '../../../shared/contracts';
 import { api, ApiError, mutationKey } from '../../shared/api/client';
@@ -38,7 +38,6 @@ export function CreateTaskSheet({ open }: { open: boolean }) {
     route: [newPin({ lng: 121.447, lat: 31.231 }), newPin({ lng: 121.480, lat: 31.247 })],
   }));
   const [startTime, setStartTime] = useState(nextShanghaiStart);
-  const [capacity, setCapacity] = useState(4);
   const [cover, setCover] = useState<string>();
   const [uploading, setUploading] = useState(false);
   const [pending, setPending] = useState(false);
@@ -85,7 +84,7 @@ export function CreateTaskSheet({ open }: { open: boolean }) {
       if (Date.parse(iso) < Date.now()) throw new Error();
     } catch { setError('选个还没到的开始时间吧'); return; }
     const input: CreateTaskRequest = { title, description, type, tags, district: null, coverImage: cover,
-      steps: type === 'anywhere' ? [] : pins[type].map(({ name, coordinate }) => ({ name, coordinate })), startTime: iso, capacity };
+      steps: type === 'anywhere' ? [] : pins[type].map(({ name, coordinate }) => ({ name, coordinate })), startTime: iso };
     const parsed = createTaskSchema.safeParse(input);
     if (!parsed.success) { setError(parsed.error.issues[0]?.message); return; }
     const payload = JSON.stringify(parsed.data);
@@ -125,7 +124,6 @@ export function CreateTaskSheet({ open }: { open: boolean }) {
       </motion.div></AnimatePresence>
       <div className={styles.firstRoom}>
         <label className={sheet.timeField}><span className="sr-only">首场开始时间（上海时间）</span><span className={sheet.timeDisplay} aria-hidden="true"><CalendarDays size={14} /><span>{startTime ? formatStartTime(shanghaiInputToISO(startTime)) : '开始时间'}</span></span><input type="datetime-local" value={startTime} required disabled={busy} onChange={event => setStartTime(event.target.value)} /></label>
-        <label className={sheet.capacityField}><span className="sr-only">人数上限</span><select value={capacity} disabled={busy} onChange={event => setCapacity(Number(event.target.value))}>{[2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n}人上限</option>)}</select><ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" /></label>
       </div>
       {error && <p className={styles.error} role="alert">{error}</p>}
       <PillButton type="submit" busy={pending} disabled={busy || uploading || !catalog.data}>发布玩法</PillButton>

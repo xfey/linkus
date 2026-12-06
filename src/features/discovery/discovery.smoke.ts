@@ -85,7 +85,7 @@ try {
   await page.screenshot({ path: `${output}/onboarding.png` });
   await page.getByRole('button', { name: '逛逛上海' }).evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click(); });
   await page.waitForURL('**/discover');
-  await page.getByRole('heading', { name: 'LinkUs' }).waitFor();
+  await page.getByRole('heading', { name: '碰头' }).waitFor();
   assert.deepEqual({ grid, limited, submissions: sessions.length, input: sessions[0] }, { grid: { count: 8, columns: 2 }, limited: true, submissions: 1, input: { nickname: '阿满', avatar: catalog.avatars[1]!.url, interestTags: ['walk', 'photo'] } });
   console.log('PASS 1/5 引导：2×4、2–4 标签、头像昵称、重复提交保护');
 
@@ -98,14 +98,14 @@ try {
   await panel.getByRole('button', { name: /^随手拍/ }).click();
   await page.getByTestId('discovery-task-card').first().waitFor();
   const facet = await panel.getByRole('button', { name: /^路线/ }).textContent();
-  await panel.getByRole('button', { name: '单人', exact: true }).click();
+  await panel.getByRole('button', { name: '45 分钟内', exact: true }).click();
   await page.getByText('暂时没筛到合适的任务').waitFor();
   const empty = await page.getByTestId('discovery-task-card').count() === 0;
   await panel.getByRole('button', { name: '清空筛选' }).click();
   await page.getByTestId('discovery-task-card').nth(2).waitFor();
   await filter.click();
   await panel.waitFor({ state: 'detached' });
-  assert.ok(initiallyCollapsed && facet === '路线' && empty && filtersSeen.some(value => value.types?.includes('route') && value.tags?.includes('photo') && value.participation === 'solo') && await page.getByTestId('discovery-task-card').count() === 3);
+  assert.ok(initiallyCollapsed && facet === '路线' && empty && filtersSeen.some(value => value.types?.includes('route') && value.tags?.includes('photo') && value.duration === 'under45') && await page.getByTestId('discovery-task-card').count() === 3);
   console.log('PASS 2/5 筛选：默认折叠、组合条件、facets、空态与清空');
 
   // 3. The two-line information bar leaves ≥12px beside its fixed CTA, including 320px.
@@ -132,7 +132,7 @@ try {
   const create = sheet.getByRole('button', { name: '创建', exact: true });
   const buttonSizes = await Promise.all([join, create].map(locator => locator.evaluate(element => ({ height: element.getBoundingClientRect().height, width: element.getBoundingClientRect().width }))));
   const surfaces = await Promise.all([sheet.getByTestId('public-room-card').first(), sheet.getByTestId('create-room-card')].map(locator => locator.evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius }))));
-  const full = await sheet.getByRole('button', { name: '已满', exact: true }).isDisabled();
+  const unlimited = await sheet.getByRole('button', { name: '加入', exact: true }).count() === 2;
   await page.waitForTimeout(500); // Sheet motion is JS-driven, so screenshot animations=disabled cannot settle it.
   await page.screenshot({ path: `${output}/squad.png` });
   await sheet.getByLabel('备注（选填）').fill('穿米白外套');
@@ -141,14 +141,14 @@ try {
   await profile.getByRole('button', { name: '关闭抽屉' }).click();
   sheet = page.getByRole('dialog', { name: tasks[0]!.title, exact: true });
   const preserved = await sheet.getByLabel('备注（选填）').inputValue() === '穿米白外套';
-  await sheet.getByRole('button', { name: '加入', exact: true }).click();
+  await sheet.getByRole('button', { name: '加入', exact: true }).first().click();
   await page.waitForURL('**/rooms/open');
   await page.goto(`${base}/discover`);
   await page.getByTestId('discovery-task-card').first().getByRole('button', { name: '参加', exact: true }).click();
   sheet = page.getByRole('dialog', { name: tasks[0]!.title, exact: true });
   const wallTime = new Date(Date.now() + 2 * 86400_000 + 8 * 3600_000).toISOString().slice(0, 16);
   await sheet.getByLabel('开始时间（上海时间）').fill(wallTime);
-  await sheet.getByLabel('人数上限').selectOption('3');
+  assert.equal(await sheet.getByLabel('人数上限').count(), 0);
   await sheet.getByLabel('备注（选填）').fill('穿米白外套');
   await sheet.getByRole('button', { name: '创建', exact: true }).click();
   await sheet.getByRole('alert').waitFor();
@@ -156,8 +156,8 @@ try {
   await page.screenshot({ path: `${output}/squad-retry.png` });
   await sheet.getByRole('button', { name: '创建', exact: true }).click();
   await page.waitForURL('**/rooms/created');
-  assert.ok(JSON.stringify(buttonSizes[0]) === JSON.stringify(buttonSizes[1]) && JSON.stringify(surfaces[0]) === JSON.stringify(surfaces[1]) && full && preserved && retainedAfterFailure && creations.length === 2 && Boolean(creations[0]?.key) && creations[0]?.key === creations[1]?.key && creations[1]?.input.startTime === new Date(`${wallTime}:00+08:00`).toISOString() && creations[1]?.input.capacity === 3);
-  console.log('PASS 4/5 组队：加入/创建同级、满员、档案返回保留草稿、上海时区、幂等重试');
+  assert.ok(JSON.stringify(buttonSizes[0]) === JSON.stringify(buttonSizes[1]) && JSON.stringify(surfaces[0]) === JSON.stringify(surfaces[1]) && unlimited && preserved && retainedAfterFailure && creations.length === 2 && Boolean(creations[0]?.key) && creations[0]?.key === creations[1]?.key && creations[1]?.input.startTime === new Date(`${wallTime}:00+08:00`).toISOString() && creations[1]?.input.capacity === undefined);
+  console.log('PASS 4/5 组队：加入/创建同级、无人数上限、档案返回保留草稿、上海时区、幂等重试');
 
   // 5. Pure footprints browsing, empty state and the shared timeline URL.
   await page.goto(`${base}/discover`);

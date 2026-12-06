@@ -108,7 +108,7 @@ npm run build
 
 ### 生命周期与原子性（由 A 在阶段 1 实现）
 
-1. 创建房间指定 startTime，capacity 在 Task.capacityRange 内（最多 6），自动把创建者加入为 host。加入/开房/打卡/完成都在短事务中检查房间状态、成员状态、容量。
+1. 创建房间指定 startTime，自动把创建者加入为 host。capacity 仅为旧库兼容字段，缺省存 6；加入不检查人数。加入/开房/打卡/完成在短事务中检查房间和成员状态。
 2. 退出后保留轻系统消息。房主退出则交给最早仍在房的成员（joinedAt/id 排序）；无人剩余立即 closed，hostUserId=null。关闭房间可读，不可加入、聊天、打卡或提交。
 3. `complete` 在**同一事务**中可选地新增本次打卡、更新成员、设置首人完成时间、写完成播报。首人 `autoCloseAt = firstCompletedAt + 24h`；后续提交不重置它。已完成者重试直接返回现有结果，不重复写播报。
 4. 关闭扫尾：启动恢复扫描 + 每分钟定时扫描 + 每次读写前检查当前到期状态，解决停机错过计时、事件循环延迟及临界并发。查询/写入使用服务端时间，不信客户端。禁止仅设置一次内存 setTimeout。
@@ -137,7 +137,7 @@ npm run build
 | GET `/users/:userId/tickets` | PageQuery | Page<TicketSummaryDTO> | 公开；`api.users.tickets()` |
 | GET `/tasks` | TaskListQuery | TaskListDTO | 公开，按当前身份排序；`api.tasks.list()` |
 | GET `/tasks/:taskId` | — | Task | 公开，给抽屉取数据而非独立详情页；`api.tasks.get()` |
-| GET `/tasks/:taskId/rooms` | PageQuery | Page<RoomSummaryDTO> | 公开、非 closed（含满员）；`api.tasks.rooms()` |
+| GET `/tasks/:taskId/rooms` | PageQuery | Page<RoomSummaryDTO> | 公开、非 closed；`api.tasks.rooms()` |
 | GET `/tasks/:taskId/tickets` | PageQuery | Page<TicketSummaryDTO> | 公开、按 room 去重；`api.tasks.tickets()` |
 | POST `/tasks` | CreateTaskRequest | CreateTaskResultDTO `{task,room}` | 当前身份；`api.tasks.create()`，首次 201 |
 | POST `/rooms` | CreateRoomRequest | RoomDetailDTO | 当前身份；`api.rooms.create()` |
@@ -157,10 +157,10 @@ npm run build
 ### 请求和聚合细节
 
 - CreateSessionRequest=`{nickname,avatar,interestTags}`：昵称 trim 后 1–16 字，头像用 catalog 中的本地路径，兴趣去重后 2–4。UpdateProfileRequest 是非空的部分字段对象。
-- CreateTaskRequest=`{title,description,type,tags,district,coverImage?,steps,durationMin?,capacity,startTime,meetupNote?}`：严格 Zod 对象（包括嵌套站点和坐标）；标题 trim 后 1–24 字，描述 1–160 字，兴趣去重后 1–3 个合法标签。district 为 string/null，不限地点必须 null；其他形态传 null 时以首站匹配最近上海片区。单地标恰好 1 站，路线 2–4 站，不限地点空数组；站名 1–24 字、WGS84 有限坐标、站点提示可选最多 160 字。capacity 为 2–6 整数，任务人数范围 `[2,capacity]`。startTime 为有效 ISO，事务内按服务端当前时间拒绝过去时间；备注最多 120 字。可选时长为 1–1440 整数分钟，默认单地标45/路线60/不限地点30。
+- CreateTaskRequest=`{title,description,type,tags,district,coverImage?,steps,durationMin?,capacity?,startTime,meetupNote?}`：严格 Zod 对象（包括嵌套站点和坐标）；标题 trim 后 1–24 字，描述 1–160 字，兴趣去重后 1–3 个合法标签。district 为 string/null，不限地点必须 null；其他形态传 null 时以首站匹配最近上海片区。单地标恰好 1 站，路线 2–4 站，不限地点空数组；站名 1–24 字、WGS84 有限坐标、站点提示可选最多 160 字。capacity 可选，保留 2–6 整数旧请求兼容，缺省 6，仅供原 SQLite 约束存储，不再作为加入条件。startTime 为有效 ISO，事务内按服务端当前时间拒绝过去时间；备注最多 120 字。可选时长为 1–1440 整数分钟，默认单地标45/路线60/不限地点30。
 - 任务封面可省略，默认分别为 `/seed/wukang_perspectives.webp`、`/seed/suzhou_postcard.webp`、`/seed/night_city.webp`；指定封面须是真实存在的本地 `/seed/*.webp` 或本人已上传的 `/uploads/*.webp`，沿用真实上传处理管线。描述映射为 hook 与默认节点提示；默认破冰与提交提示均为空串，不自动补写文案。
-- `POST /tasks` 是第 27 个接口。`write()` 的单个 SQLite immediate 短事务内依次写入 Task、首间公开 Room、当前用户 host 成员、joined 系统消息与幂等响应；任一失败整体回滚。直接复用 Rooms.create 的时间/容量检查，无事务内上传或 AI。返回 `{task:Task,room:Room}`，成功失效发起时 identity scope 缓存，关闭抽屉并跳 `routes.room(room.id)`；同键重试在时间重新校验前回放原始 201，payload 改变返回 409。
-- CreateRoomRequest=`{taskId,startTime,capacity,meetupNote?}`：备注最多 120 字。开始时间必须有效，创建时不得早于服务端当前时间；预置历史房不走该公开写入口。
+- `POST /tasks` 是第 27 个接口。`write()` 的单个 SQLite immediate 短事务内依次写入 Task、首间公开 Room、当前用户 host 成员、joined 系统消息与幂等响应；任一失败整体回滚。直接复用 Rooms.create 的开始时间检查，无事务内上传或 AI。返回 `{task:Task,room:Room}`，成功失效发起时 identity scope 缓存，关闭抽屉并跳 `routes.room(room.id)`；同键重试在时间重新校验前回放原始 201，payload 改变返回 409。
+- CreateRoomRequest=`{taskId,startTime,capacity?,meetupNote?}`：备注最多 120 字。开始时间必须有效，创建时不得早于服务端当前时间；预置历史房不走该公开写入口。
 - CheckInRequest=`{stepIndex:number|null,images:string[],note:string}`：最多 4 张本地图片、短句最多 300 字、图片或文字至少有一项。A 另校验 step 属于本任务、图片确实存在且可由当前用户引用。完整提交可为 `{}`（利用已有打卡），或 `{checkIn:...}` 原子保存当前编辑内容并完成，不要求前端先发两次请求。
 - UploadedImageDTO=`{url,width,height,mimeType,sizeBytes}`。单张输入上限 10MiB/4000万像素；支持 JPEG/PNG/WebP，服务器按字节解码而非信任扩展名，长边缩至 1920，输出 WebP 并去 EXIF。HEIC/其他格式明确 415，不静默产生坏图。写临时文件后原子 rename，随机名禁止原文件路径，数据库只存返回的持久 URL。
 - PageQuery=`{cursor?,limit?}`，默认 20、最大 50；Page=`{items,nextCursor:string|null,total}`。cursor 为不透明游标；A 将排序键/ID/过滤条件/身份绑定其中，非法或不匹配返回 400。票根按 completedAt/id 降序；房间按 startTime/id 升序。空结果 items=[]、total=0、nextCursor=null。
@@ -290,3 +290,7 @@ HTTP 入口 `createHttpApp` 设置 `app.set('trust proxy', 1)`；单层反代需
 `Store.userTicketRooms()` 是公开个人墙列表与计数的共同来源：真实档案用户（demo = 0）合并两张实际存在且已完成的历史票根，再与自己的成员完成记录按 room 去重；示例用户仅按成员记录查询。排序与分页仍由 Discovery 的完成时间 / roomId 游标执行。读取不会创建 room_members 或复制票根；任务足迹与推荐历史继续按实际记录计算。
 
 v6 验收：30/30 单测覆盖旧库幂等迁移、真实记录保留、双用户个人墙成员隔离、分页去重与缺失房间；typecheck、边界检查、加锁生产构建和 17 张高清截图通过。真实浏览器验证 `?from=mine` 打开两张完整实拍时间线、老会话刷新、明信片三处隐藏地图、漕河泾新封面与完整地名；console / page / HTTP ≥400 为 0，验证进程与临时数据已清理。未触碰生产服务或生产数据库。
+
+### 时长与无人数上限
+
+TaskFilters 增加 duration=under45|under60|over60，对应 ≤45、≤60、>60 分钟；查询参数进入游标 scope，并约束 types / tags 的分面计数。旧 participation 参数保留接口兼容，前端不再提供单人 / 多人选项。Room.capacity 与 Task.capacityRange 保留旧数据形状，不决定加入权限或正在组队统计；创建时 capacity 可选，缺省存 6，兼容旧库 CHECK，不进行破坏性房间表迁移。`.ai.env` 永远忽略入 Git。

@@ -1,4 +1,4 @@
-import { BookOpen, Camera, Clock3, Coffee, Earth, Footprints, Leaf, MapPin, Moon, Route, Store, Users, Wind } from 'lucide-react';
+import { BookOpen, Camera, Clock3, Coffee, Earth, Footprints, Leaf, MapPin, Moon, Route, Store, Wind } from 'lucide-react';
 import type { Task } from '../../../shared/contracts';
 import { PillButton } from '../../shared/ui';
 import { errorText } from './discovery-data';
@@ -17,14 +17,11 @@ export function TaskMeta({ task }: { task: Task }) {
   const PlaceIcon = task.type === 'anywhere' ? Earth : task.type === 'route' ? Route : MapPin;
   const location = `${task.title} ${task.district ?? ''} ${task.steps.map(step => step.name).join(' ')}`;
   const place = task.type === 'anywhere' ? '不限地点' : ['武康路', '漕河泾开发区', '安福路', '西岸'].find(name => location.includes(name === '武康路' ? '武康' : name)) ?? task.steps[0]?.name ?? '单地标';
-  const [min, max] = task.capacityRange;
-  const people = min === max ? `${max}` : `${min}–${max}`;
   return <div className={styles.taskMeta} aria-label="任务信息">
     <span className={`${styles.metaItem} ${styles.metaPlace}`} title={task.type === 'route' ? `${task.district ?? ''} · 路线${task.steps.length}站` : place}>
       <PlaceIcon size={12} aria-hidden="true" /><span>{place}</span>
     </span>
     <span className={styles.metaItem} aria-label={`${task.durationMin}分钟`}><Clock3 size={12} aria-hidden="true" />{task.durationMin}m</span>
-    <span className={styles.metaItem} aria-label={`${people}人`}><Users size={12} aria-hidden="true" />{people}</span>
 
   </div>;
 }

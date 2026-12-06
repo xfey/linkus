@@ -11,7 +11,7 @@ export class Discovery {
       .map(room => this.store.summary(room, userId));
   }
   activity(task: Task, userId: string | null): TaskDiscoveryDTO {
-    const rooms = this.openRooms(task.id, userId).filter(room => room.seatsLeft > 0);
+    const rooms = this.openRooms(task.id, userId);
     const latest = this.store.one<{ userId: string; completedAt: string; roomId: string }>(`SELECT m.userId,m.completedAt,m.roomId FROM room_members m
       JOIN rooms r ON r.id = m.roomId WHERE r.taskId = ? AND m.completedAt IS NOT NULL ORDER BY m.completedAt DESC,m.roomId DESC,m.userId DESC LIMIT 1`, task.id);
     const footprintCount = this.store.one<{ count: number }>('SELECT count(*) AS count FROM rooms WHERE taskId = ? AND firstCompletedAt IS NOT NULL', task.id)!.count;
@@ -26,6 +26,7 @@ export class Discovery {
       (exclude === 'types' || !query.types?.length || query.types.includes(task.type)) &&
       (exclude === 'tags' || !query.tags?.length || task.tags.some(tag => query.tags!.includes(tag))) &&
       (!query.participation || (query.participation === 'solo' ? task.capacityRange[0] <= 1 : task.capacityRange[1] >= 2)) &&
+      (!query.duration || (query.duration === 'under45' ? task.durationMin <= 45 : query.duration === 'under60' ? task.durationMin <= 60 : task.durationMin > 60)) &&
       (!query.recruitingOnly || activity.recruitingRoomCount > 0);
     const historyTags = Object.fromEntries(INTEREST_IDS.map(tag => [tag, 0])) as Record<InterestTag, number>;
     if (user) {
@@ -35,7 +36,7 @@ export class Discovery {
     }
     const score = (task: Task) => task.tags.reduce((sum, tag) => sum + (user?.interestTags.includes(tag) ? 3 : 0) + historyTags[tag], 0);
     const scope = { kind: 'tasks', userId: user?.id ?? null,
-      filters: { types: [...new Set(query.types ?? [])].sort(), tags: [...new Set(query.tags ?? [])].sort(), participation: query.participation ?? null, recruitingOnly: query.recruitingOnly ?? false } };
+      filters: { types: [...new Set(query.types ?? [])].sort(), tags: [...new Set(query.tags ?? [])].sort(), participation: query.participation ?? null, duration: query.duration ?? null, recruitingOnly: query.recruitingOnly ?? false } };
     const page = this.cursors.page(all.filter(item => matches(item)), query, scope,
       item => [score(item.task), item.activity.recruitingRoomCount > 0 ? 1 : 0, item.task.id],
       (a, b) => compare(b[0]!, a[0]!) || compare(b[1]!, a[1]!) || compare(a[2]!, b[2]!));

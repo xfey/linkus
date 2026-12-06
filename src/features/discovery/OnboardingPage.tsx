@@ -48,7 +48,7 @@ export function OnboardingPage() {
 
   return <section className={styles.page}>
     <header className={styles.heading}>
-      <div className={styles.brand}><BrandMark size={28} /><span>LinkUs</span></div>
+      <div className={styles.brand}><BrandMark size={28} /><span>碰头</span></div>
       <h1>最近想怎么逛上海？</h1>
       <p aria-live="polite">挑 2–4 个喜欢的节奏</p>
     </header>

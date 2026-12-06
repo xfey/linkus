@@ -12,7 +12,7 @@ export const switchIdentitySchema = z.object({ userId: z.string().min(1).max(128
 export const createRoomSchema = z.object({
   taskId: z.string().min(1).max(128),
   startTime: z.iso.datetime({ offset: true }),
-  capacity: z.number().int().min(1).max(6),
+  capacity: z.number().int().min(1).max(6).optional(),
   meetupNote: z.string().trim().max(120).default(''),
 }).strict();
 export const createTaskSchema = z.object({
@@ -28,7 +28,7 @@ export const createTaskSchema = z.object({
     prompt: z.string().trim().max(160).optional(),
   }).strict()).max(4),
   durationMin: z.number().int().min(1).max(1440).optional(),
-  capacity: z.number().int().min(2).max(6),
+  capacity: z.number().int().min(2).max(6).optional(),
   startTime: z.iso.datetime({ offset: true }),
   meetupNote: z.string().trim().max(120).optional(),
 }).strict().superRefine((input, ctx) => {
@@ -51,6 +51,7 @@ export const pageQuerySchema = z.object({ cursor: z.string().min(1).optional(), 
 export const taskQuerySchema = pageQuerySchema.extend({
   types: csv(z.enum(['route', 'landmark', 'anywhere'])),
   participation: z.enum(['solo', 'group']).optional(),
+  duration: z.enum(['under45', 'under60', 'over60']).optional(),
   recruitingOnly: z.enum(['true', 'false']).transform(v => v === 'true').optional(),
   tags: csv(interest),
 });

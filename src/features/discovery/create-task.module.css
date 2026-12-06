@@ -23,6 +23,6 @@
 }
 .location { overflow: hidden; }
 .anywhere { color: var(--color-muted); font-size: 12px; padding: 4px 0; }
-.firstRoom { display: flex; align-items: center; gap: 12px; }
+.firstRoom { display: flex; align-items: center; }
 .firstRoom > label:first-child > span { padding-inline: 12px; gap: 8px; }
 .error { color: var(--color-secondary); font-size: 12px; }

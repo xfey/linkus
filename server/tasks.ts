@@ -18,7 +18,7 @@ export function createTask(store: Store, userId: string, input: z.output<typeof 
   const base = {
     id: `task_${randomUUID()}`, title: input.title, hook: input.description, tags: input.tags,
     district: input.type === 'anywhere' ? null : input.district ?? nearestShanghaiPlace(steps[0]!.coordinate).district,
-    durationMin: input.durationMin ?? defaults.duration, capacityRange: [2, input.capacity] as [number, number],
+    durationMin: input.durationMin ?? defaults.duration, capacityRange: [2, input.capacity ?? 6] as [number, number],
     coverImage: input.coverImage ?? `/seed/${defaults.cover}.webp`, suggestedStartLabel: null,
     icebreakerPrompt: '', submissionPrompt: '',
   };

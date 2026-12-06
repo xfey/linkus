@@ -57,6 +57,7 @@ export function taskList(filters: TaskFilters = {}): TaskListDTO {
     (omit === 'types' || !filters.types?.length || filters.types.includes(task.type)) &&
     (omit === 'tags' || !filters.tags?.length || filters.tags.some(tag => task.tags.includes(tag))) &&
     (!filters.recruitingOnly || activity.recruitingRoomCount > 0) &&
+    (!filters.duration || (filters.duration === 'under45' ? task.durationMin <= 45 : filters.duration === 'under60' ? task.durationMin <= 60 : task.durationMin > 60)) &&
     (!filters.participation || (filters.participation === 'solo' ? task.capacityRange[0] <= 1 : task.capacityRange[1] >= 2));
   const items = entries.filter(item => matches(item));
   return { items, total: items.length, nextCursor: null, facets: {

@@ -52,7 +52,7 @@ test('多小队 → 聊天 → 手动切站打卡 → 不限地点 → 退出与
     const chatText = await page.getByTestId('task-float').innerText();
     await page.getByTestId('task-float').getByRole('link').click();
     await page.getByRole('heading', { name: '任务打卡' }).waitFor();
-    await expect.poll(async () => ({ landmarkNodes, landmarkTabs, maps: await page.getByTestId('shanghai-map').count(), countdown: /倒计时|结束时间|剩余\s*\d/.test(await page.locator('main').innerText()), meta: chatText.includes('不限地点') && chatText.includes('2 人同房') })).toEqual({ landmarkNodes: 1, landmarkTabs: 0, maps: 0, countdown: false, meta: true });
+    await expect.poll(async () => ({ landmarkNodes, landmarkTabs, maps: await page.getByTestId('shanghai-map').count(), countdown: /倒计时|结束时间|剩余\s*\d/.test(await page.locator('main').innerText()), meta: chatText.includes('不限地点') && chatText.includes('2 人在队伍中') })).toEqual({ landmarkNodes: 1, landmarkTabs: 0, maps: 0, countdown: false, meta: true });
     await page.waitForFunction(() => [...document.querySelectorAll('[data-room-hero]')].every(element => getComputedStyle(element).transform === 'none'));
     await page.screenshot({ path: testInfo.outputPath('anywhere.png') });
   });

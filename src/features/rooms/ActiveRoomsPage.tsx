@@ -32,7 +32,7 @@ export function ActiveRoomsPage() {
       <ul className={styles.roomList}>{items.map(({ room, task, memberCount, latestFeedItem }) => <li key={room.id}>
         <Link className={styles.roomCard} to={routes.room(room.id)}>
           <img className={styles.roomThumbnail} src={task.coverImage} alt="" />
-          <div className={styles.roomWords}><h2>{task.title}</h2><p className={styles.roomMeta}>{startLabel(room.startTime)} · {memberCount} 人同房</p><p className={styles.roomSummary}>{summary(latestFeedItem)}</p></div>
+          <div className={styles.roomWords}><h2>{task.title}</h2><p className={styles.roomMeta}>{startLabel(room.startTime)} · {memberCount} 人在队伍中</p><p className={styles.roomSummary}>{summary(latestFeedItem)}</p></div>
           <ChevronRight className={styles.roomChevron} size={17} />
         </Link>
       </li>)}</ul>}

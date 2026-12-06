@@ -20,17 +20,13 @@
 .timeField input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .timeField:focus-within { outline: 2px solid var(--color-pine); outline-offset: 3px; }
 .timeField:has(input:disabled) { opacity: .5; }
-.capacityField { position: relative; flex: none; }
-.capacityField > svg { position: absolute; right: 10px; top: 15px; color: var(--color-secondary); pointer-events: none; }
-.capacityField select { appearance: none; width: 86px; height: 44px; border: 1px solid var(--color-line); border-radius: var(--radius-pill); padding: 0 28px 0 10px; background: var(--color-surface); font-size: 12px; }
 .noteField { display: block; margin-top: 4px; }
 .noteField input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); font-size: 12px; }
 .fieldError { margin-top: 8px; color: var(--color-secondary); font-size: 12px; }
 .noRooms { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; background: var(--color-group); border-radius: var(--radius-sheet-child); color: var(--color-secondary); font-size: 12px; }
-.noRooms > button { flex: none; padding-inline: 0; }
 .ticketList { display: grid; gap: 16px; }
 .more { display: flex; justify-content: center; margin-top: 12px; }
-@media (max-width: 359px) { .capacityField select { width: 82px; } .timeDisplay svg { display: none; } }
+@media (max-width: 359px) { .timeDisplay svg { display: none; } }
 .taskPreview > [data-testid="squad-map"] { margin-top: 8px; }
 .previewMeta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .previewMeta > button { border: 0; background: none; color: var(--color-secondary); font-size: 12px; min-height: 44px; padding: 0 4px 0 12px; }

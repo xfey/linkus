@@ -132,7 +132,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
 
   it('validates publication shapes, time and local image ownership without leaving partial tasks or rooms', async () => {
     const client = new Client();
-    const input: CreateTaskRequest = { title: '一起看看夜色', description: '拍下窗外的一盏灯。', type: 'anywhere', tags: ['night'], district: null, capacity: 4, startTime: iso(Date.now() + 3_600_000), steps: [] };
+    const input: CreateTaskRequest = { title: '一起看看夜色', description: '拍下窗外的一盏灯。', type: 'anywhere', tags: ['night'], district: null, startTime: iso(Date.now() + 3_600_000), steps: [] };
     expect((await client.call('POST', '/tasks', input)).status).toBe(401);
     await client.onboard();
     const counts = () => ['tasks', 'rooms', 'room_members', 'feed', 'idempotency'].map(table => getStore().one<{ n: number }>(`SELECT count(*) AS n FROM ${table}`)!.n);
@@ -152,7 +152,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     const anywhere = (await client.call<CreateTaskResultDTO>('POST', '/tasks', input)).data;
     expect(anywhere.task).toMatchObject({ type: 'anywhere', steps: [], district: null, durationMin: 30, coverImage: '/seed/night_city.webp' });
     const landmark = (await client.call<CreateTaskResultDTO>('POST', '/tasks', { ...input, type: 'landmark', steps: [{ name: '武康路', coordinate: { lng: 121.435, lat: 31.211 } }] })).data;
-    expect(landmark.task).toMatchObject({ type: 'landmark', district: '徐汇', durationMin: 45, capacityRange: [2, 4], coverImage: '/seed/wukang_perspectives.webp' });
+    expect(landmark.task).toMatchObject({ type: 'landmark', district: '徐汇', durationMin: 45, capacityRange: [2, 6], coverImage: '/seed/wukang_perspectives.webp' });
   });
 
   it('cold-starts a coherent local Shanghai community once and keeps WAL data through restart', async () => {
@@ -491,6 +491,20 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     const second = (await client.call<TaskListDTO>('GET', `/tasks?limit=2&cursor=${first.nextCursor}`)).data;
     expect([...first.items, ...second.items].map(item => item.task.id)).toEqual(all.items.slice(0, 4).map(item => item.task.id));
     expect((await client.call('GET', `/tasks?types=route&cursor=${first.nextCursor}`)).status).toBe(400);
+    for (const [duration, max] of [['under45', 45], ['under60', 60], ['over60', null]] as const) {
+      const eligible = all.items.filter(({ task }) => max === null ? task.durationMin > 60 : task.durationMin <= max);
+      const page = (await client.call<TaskListDTO>('GET', `/tasks?duration=${duration}`)).data;
+      expect(page.items.map(item => item.task.id)).toEqual(eligible.map(item => item.task.id));
+      for (const type of ['route', 'landmark', 'anywhere'] as const) expect(page.facets.types[type]).toBe(eligible.filter(item => item.task.type === type).length);
+      for (const tag of INTEREST_IDS) expect(page.facets.tags[tag]).toBe(eligible.filter(item => item.task.tags.includes(tag)).length);
+      const firstDuration = (await client.call<TaskListDTO>('GET', `/tasks?duration=${duration}&limit=1`)).data;
+      const nextDuration = (await client.call<TaskListDTO>('GET', `/tasks?duration=${duration}&limit=1&cursor=${firstDuration.nextCursor}`)).data;
+      expect(nextDuration.items[0]?.task.id).toBe(eligible[1]?.task.id);
+      expect((await client.call('GET', `/tasks?cursor=${firstDuration.nextCursor}`)).status).toBe(400);
+    }
+    expect((await client.call('GET', '/tasks?duration=under30')).status).toBe(400);
+    const combined = (await client.call<TaskListDTO>('GET', '/tasks?duration=under60&types=landmark&tags=photo&recruitingOnly=true')).data;
+    expect(combined.items.map(item => item.task.id)).toEqual(['wukang-perspectives']);
     await client.switch('demo-chen');
     expect((await client.call('GET', `/tasks?cursor=${first.nextCursor}`)).status).toBe(400);
     expect((await client.call('GET', '/tasks?cursor=bad')).status).toBe(400);
@@ -513,14 +527,25 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect(ranked.map(item => item.task.id)).toEqual([...ranked].sort((a, b) => cappedScore(b.task) - cappedScore(a.task) || Number(b.activity.recruitingRoomCount > 0) - Number(a.activity.recruitingRoomCount > 0) || a.task.id.localeCompare(b.task.id)).map(item => item.task.id));
   });
 
-  it('serializes capacity competition and handles host transfer, removals, rejoin and last-member closure', async () => {
+  it('allows joining beyond legacy capacity and retains host transfer, removals and closure boundaries', async () => {
     const host = new Client(), second = new Client(), third = new Client();
     const h = await host.onboard('房主'), s = await second.onboard('第二位'), t = await third.onboard('第三位');
-    expect((await host.call('POST', '/rooms', { taskId: 'westbund-outdoor', capacity: 5, startTime: iso(Date.now() + DAY) })).status).toBe(400);
+    const defaultRoom = (await host.call<RoomDetailDTO>('POST', '/rooms', { taskId: 'westbund-outdoor', startTime: iso(Date.now() + DAY) })).data;
+    expect(defaultRoom.room.capacity).toBe(6);
+    await host.call('POST', `/rooms/${defaultRoom.room.id}/leave`, {});
     expect((await host.call('POST', '/rooms', { taskId: 'suzhou-postcard', capacity: 4, startTime: iso(Date.now() - 1) })).status).toBe(400);
     const { room } = await host.room('westbund-outdoor', 2);
     const results = await Promise.all([second.call<RoomDetailDTO>('POST', `/rooms/${room.id}/join`, {}), third.call<RoomDetailDTO>('POST', `/rooms/${room.id}/join`, {})]);
-    expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    expect(results.map(r => r.status)).toEqual([200, 200]);
+    const extra = [];
+    for (let index = 0; index < 5; index++) {
+      const client = new Client(); const extraUser = await client.onboard();
+      expect(getStore().detail(room.id, extraUser.id).permissions.canJoin).toBe(true);
+      expect((await client.call('POST', `/rooms/${room.id}/join`, {})).status).toBe(200); extra.push(client);
+    }
+    expect(getStore().members(room.id)).toHaveLength(8);
+    expect((await host.call<TaskListDTO>('GET', '/tasks?recruitingOnly=true')).data.items.find(item => item.task.id === 'westbund-outdoor')?.activity.recruitingRoomCount).toBe(1);
+    for (const client of extra) await client.call('POST', `/rooms/${room.id}/leave`, {});
     const winner = results[0]!.status === 200 ? second : third, loser = winner === second ? third : second;
     const winnerId = winner === second ? s.id : t.id;
     expect((await winner.call('POST', `/rooms/${room.id}/join`, {})).status).toBe(200);

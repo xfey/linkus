@@ -5,6 +5,7 @@ export interface Page<T> { items: T[]; nextCursor: string | null; total: number 
 export interface TaskFilters {
   types?: TaskType[];
   participation?: 'solo' | 'group';
+  duration?: 'under45' | 'under60' | 'over60';
   recruitingOnly?: boolean;
   tags?: InterestTag[];
 }

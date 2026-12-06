@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { useReducedMotion } from 'motion/react';
-import { ArrowDown, CalendarDays, ChevronDown, Footprints } from 'lucide-react';
-import type { CreateRoomRequest, RoomDetailDTO, RoomSummaryDTO, Task } from '../../../shared/contracts';
+import { CalendarDays, Footprints } from 'lucide-react';
+import type { CreateRoomRequest, RoomDetailDTO, RoomSummaryDTO } from '../../../shared/contracts';
 import type { RequestOptions } from '../../shared/api/client';
 import type { OverlayIntent } from '../../shared/navigation/OverlayProvider';
 import { api, ApiError, mutationKey } from '../../shared/api/client';
@@ -54,7 +53,6 @@ function RoomCard({ summary, pending, disabled, onJoin, onUser, error }: {
   const { room, myMembership } = summary;
   const present = myMembership?.status === 'joined' || myMembership?.status === 'completed';
   const blocked = myMembership?.status === 'removed';
-  const full = summary.seatsLeft <= 0;
   const closed = room.status === 'closed';
   return <article className={styles.roomCard} data-testid="public-room-card">
     <div className={styles.actionRow}>
@@ -62,11 +60,11 @@ function RoomCard({ summary, pending, disabled, onJoin, onUser, error }: {
         <p className={styles.roomTime}><time dateTime={room.startTime}>{formatStartTime(room.startTime)}</time> 开始</p>
         <div className={styles.roomPeople}>
           <AvatarStack users={summary.members.map(member => member.user)} max={6} size={26} onUserClick={onUser} className={styles.roomAvatars} />
-          <span className={styles.seats}>{summary.memberCount}/{room.capacity} 人</span>
+          <span className={styles.seats}>{summary.memberCount} 人在队伍中</span>
         </div>
       </div>
-      <PillButton variant="tinted" size="small" busy={pending} disabled={disabled || (!present && (blocked || full || closed))} onClick={onJoin}>
-        {present ? '进入' : closed ? '已结束' : blocked ? '无法加入' : full ? '已满' : '加入'}
+      <PillButton variant="tinted" size="small" busy={pending} disabled={disabled || (!present && (blocked || closed))} onClick={onJoin}>
+        {present ? '进入' : closed ? '已结束' : blocked ? '无法加入' : '加入'}
       </PillButton>
     </div>
     {room.meetupNote && <p className={styles.meetupNote} title={room.meetupNote}>{room.meetupNote}</p>}
@@ -81,15 +79,12 @@ function SquadSheet({ taskId, open }: { taskId: string; open: boolean }) {
   const cache = useQueryClient();
   const navigate = useNavigate();
   const { close, closeAll, openUser, openFootprints } = useOverlays();
-  const reduce = useReducedMotion();
   const [startTime, setStartTime] = useState(nextShanghaiStart);
-  const [capacity, setCapacity] = useState<number | null>(null);
   const [meetupNote, setMeetupNote] = useState('');
   const [pending, setPending] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ target: string; error: unknown } | null>(null);
   const [timeError, setTimeError] = useState('');
   const timeInput = useRef<HTMLInputElement>(null);
-  const creation = useRef<HTMLFormElement>(null);
   const attempt = useRef<{ payload: string; key: string } | null>(null);
   const write = useRef<AbortController | null>(null);
   const mounted = useRef(true);
@@ -145,7 +140,7 @@ function SquadSheet({ taskId, open }: { taskId: string; open: boolean }) {
     }
   }
 
-  function create(event: FormEvent<HTMLFormElement>, selectedTask: Task) {
+  function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || write.current) return;
     let iso: string;
@@ -158,7 +153,7 @@ function SquadSheet({ taskId, open }: { taskId: string; open: boolean }) {
       return;
     }
     setTimeError('');
-    const input: CreateRoomRequest = { taskId, startTime: iso, capacity: capacity ?? selectedTask.capacityRange[1], meetupNote: meetupNote.trim() };
+    const input: CreateRoomRequest = { taskId, startTime: iso, meetupNote: meetupNote.trim() };
     const payload = JSON.stringify(input);
     if (attempt.current?.payload !== payload) attempt.current = { payload, key: mutationKey() };
     const key = attempt.current.key;
@@ -185,17 +180,14 @@ function SquadSheet({ taskId, open }: { taskId: string; open: boolean }) {
             else void run(summary.room.id, options => api.rooms.join(summary.room.id, options));
           }} />)}</div>
         {rooms.isSuccess && roomItems.length === 0 && <div className={styles.noRooms}>
-          <p>这会儿还没人开房</p>
-          <PillButton variant="quiet" size="small" onClick={() => {
-            creation.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'instant' : 'smooth' });
-            timeInput.current?.focus({ preventScroll: true });
-          }}>自己开一间<ArrowDown size={14} aria-hidden="true" /></PillButton>
+          <p>暂时没有匹配中的队伍</p>
+
         </div>}
         {rooms.hasNextPage && !rooms.isFetchNextPageError && <div className={styles.more}><PillButton size="small" variant="quiet" busy={rooms.isFetchingNextPage} onClick={() => { void rooms.fetchNextPage(); }}>更多小队</PillButton></div>}
       </section>
       <section className={styles.roomSection} aria-labelledby={`create-${taskId}`}>
-        <h3 id={`create-${taskId}`} className={styles.sectionLabel}>自己开一间</h3>
-        <form ref={creation} className={styles.roomCard} data-testid="create-room-card" onSubmit={event => create(event, task.data!)}>
+        <h3 id={`create-${taskId}`} className={styles.sectionLabel}>发起队伍</h3>
+        <form className={styles.roomCard} data-testid="create-room-card" onSubmit={event => create(event)}>
           <div className={styles.actionRow}>
             <div className={styles.createFields}>
               <label className={styles.timeField}>
@@ -205,12 +197,7 @@ function SquadSheet({ taskId, open }: { taskId: string; open: boolean }) {
                   aria-invalid={Boolean(timeError)} aria-describedby={timeError ? `time-error-${taskId}` : undefined}
                   onChange={event => { setStartTime(event.target.value); setTimeError(''); }} />
               </label>
-              <label className={styles.capacityField}><span className="sr-only">人数上限</span>
-                <select value={capacity ?? task.data.capacityRange[1]} disabled={busy} onChange={event => setCapacity(Number(event.target.value))}>
-                  {Array.from({ length: task.data.capacityRange[1] - task.data.capacityRange[0] + 1 }, (_, index) => task.data!.capacityRange[0] + index)
-                    .map(value => <option key={value} value={value}>{value}人上限</option>)}
-                </select><ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
-              </label>
+
             </div>
             <PillButton variant="tinted" type="submit" size="small" busy={pending === 'create'} disabled={busy}>创建</PillButton>
           </div>

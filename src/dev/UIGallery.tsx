@@ -24,7 +24,7 @@ export default function UIGallery() {
   const { openUser, openSquad } = useOverlays();
   const session = useSession();
   return <section className="page">
-    <header className={styles.header}><span className={styles.wordmark}>LinkUs<span> / </span>界面工坊</span><span className="meta">SHANGHAI</span></header>
+    <header className={styles.header}><span className={styles.wordmark}>碰头<span> / </span>界面工坊</span><span className="meta">SHANGHAI</span></header>
     <h1 className={styles.title}>小事，也值得<br />好好发生。</h1>
     <p className={styles.intro}>温和的实体，轻盈的操作。</p>
     <div className={styles.materialScene}>

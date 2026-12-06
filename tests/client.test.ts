@@ -6,15 +6,15 @@ describe('shared API transport', () => {
   it('encodes path IDs and all filter values with the same credential policy', async () => {
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => ok({ items: [] }));
     const client = createApiClient({ fetcher });
-    await client.tasks.list({ types: ['route', 'anywhere'], recruitingOnly: false, tags: ['walk'] });
-    expect(fetcher.mock.calls[0]?.[0]).toBe('/api/tasks?types=route%2Canywhere&recruitingOnly=false&tags=walk');
+    await client.tasks.list({ types: ['route', 'anywhere'], recruitingOnly: false, tags: ['walk'], duration: 'under60' });
+    expect(fetcher.mock.calls[0]?.[0]).toBe('/api/tasks?types=route%2Canywhere&recruitingOnly=false&tags=walk&duration=under60');
     expect(fetcher.mock.calls[0]?.[1]?.credentials).toBe('same-origin');
     await client.rooms.get('a/b');
     expect(fetcher.mock.calls[1]?.[0]).toBe('/api/rooms/a%2Fb');
   });
   it('preserves server errors, fields and request IDs without retrying a write', async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ error: { code: 'ROOM_FULL', message: '小队满员啦' }, meta: { requestId: 'req-full' } }), { status: 409 }));
-    await expect(createApiClient({ fetcher }).rooms.join('room')).rejects.toMatchObject({ code: 'ROOM_FULL', status: 409, requestId: 'req-full' });
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ error: { code: 'ROOM_CLOSED', message: '这个小队已经归档了' }, meta: { requestId: 'req-closed' } }), { status: 409 }));
+    await expect(createApiClient({ fetcher }).rooms.join('room')).rejects.toMatchObject({ code: 'ROOM_CLOSED', status: 409, requestId: 'req-closed' });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
   it('lets the browser set multipart boundaries and preserves retry identity', async () => {

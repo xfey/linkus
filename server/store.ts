@@ -105,7 +105,7 @@ export class Store {
     const open = room.status !== 'closed', here = present(me?.status), unfinished = here && me?.completedAt === null;
     return { room, task, members, myMembership: me, myCheckIns: this.checkIns(roomId, userId),
       ticketRoomId: room.firstCompletedAt ? room.id : null,
-      permissions: { canJoin: open && !here && me?.status !== 'removed' && members.length < room.capacity,
+      permissions: { canJoin: open && !here && me?.status !== 'removed',
         canChat: open && here, canCheckIn: open && unfinished, canComplete: open && unfinished,
         canLeave: here, removableUserIds: open && here && room.hostUserId === userId
           ? members.filter(m => m.member.userId !== userId && m.member.completedAt === null).map(m => m.member.userId) : [] } };

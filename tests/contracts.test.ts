@@ -19,8 +19,9 @@ describe('frozen requests', () => {
     expect(taskQuerySchema.safeParse({ recruitingOnly: 'yes' }).success).toBe(false);
   });
   it('rejects out-of-scope room fields and invalid dates', () => {
-    const input = { taskId: 'suzhou', startTime: '2026-12-06T17:30:00+08:00', capacity: 4 };
+    const input = { taskId: 'suzhou', startTime: '2026-12-06T17:30:00+08:00', };
     expect(createRoomSchema.parse(input).meetupNote).toBe('');
+    expect(createRoomSchema.parse(input).capacity).toBeUndefined();
     expect(createRoomSchema.safeParse({ ...input, inviteOnly: true }).success).toBe(false);
     expect(createRoomSchema.safeParse({ ...input, startTime: 'tomorrow' }).success).toBe(false);
   });
