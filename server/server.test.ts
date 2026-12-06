@@ -99,6 +99,83 @@ afterEach(async () => {
 });
 
 describe('Track A core rules over real HTTP and SQLite', () => {
+  it('grants new users only the early badge and computes seed users’ badges from their own completions', async () => {
+    const client = new Client();
+    const user = await client.onboard();
+    const memberships = getStore().all('SELECT * FROM room_members ORDER BY roomId,userId');
+    const { data: profile, status } = await client.call<UserProfileDTO>('GET', `/users/${user.id}`);
+    expect(status).toBe(200);
+    expect(profile.ticketCount).toBe(0);
+    expect(profile.badges?.map(({ id, current, tier, targets }) => ({ id, current, tier, targets }))).toEqual([
+      { id: 'early-explorer', current: 1, tier: 1, targets: null },
+      { id: 'places', current: 0, tier: 0, targets: [1, 3, 8] },
+      { id: 'routes', current: 0, tier: 0, targets: [1, 3, 6] },
+      { id: 'photo-places', current: 0, tier: 0, targets: [1, 5, 12] },
+      { id: 'anywhere', current: 0, tier: 0, targets: [1, 3, 6] },
+      { id: 'companions', current: 0, tier: 0, targets: [2, 6, 15] },
+      { id: 'creator', current: 0, tier: 0, targets: [1, 3, 6] },
+      { id: 'categories', current: 0, tier: 0, targets: [2, 4, 6] },
+    ]);
+    expect(profile.badges?.every(badge => badge.name && badge.condition && badge.icon.endsWith('.png'))).toBe(true);
+    expect(getStore().all('SELECT * FROM room_members ORDER BY roomId,userId')).toEqual(memberships);
+    // Public profiles calculate the requested person's records, not the viewer's.
+    const demo = (await client.call<UserProfileDTO>('GET', '/users/demo-zhou')).data.badges!;
+    expect(demo.find(badge => badge.id === 'places')).toMatchObject({ current: 1, tier: 1 });
+    expect(demo.find(badge => badge.id === 'photo-places')).toMatchObject({ current: 2, tier: 1 });
+    expect(demo.find(badge => badge.id === 'companions')).toMatchObject({ current: 1, tier: 0 });
+    const lin = (await client.call<UserProfileDTO>('GET', '/users/demo-lin')).data;
+    expect(lin.ticketCount).toBe(2);
+    expect(lin.badges?.map(({ id, current, tier }) => [id, current, tier])).toEqual([
+      ['photo-places', 5, 2], ['categories', 4, 2], ['early-explorer', 1, 1], ['places', 2, 1],
+      ['anywhere', 1, 1], ['companions', 3, 1], ['creator', 1, 1], ['routes', 0, 0],
+    ]);
+  });
+
+  it('lights and upgrades route badges on completion, counting rooms but deduplicating tasks and themes', async () => {
+    const client = new Client();
+    const user = await client.onboard();
+    const badges = async () => (await client.call<UserProfileDTO>('GET', `/users/${user.id}`)).data.badges!;
+    for (let count = 1; count <= 6; count++) {
+      const { room } = await client.room();
+      await client.call('POST', `/rooms/${room.id}/check-ins`, { ...check('沿路的记录'), images: [] });
+      expect((await badges()).find(badge => badge.id === 'routes')?.current).toBe(count - 1);
+      expect((await client.call('POST', `/rooms/${room.id}/complete`, {})).status).toBe(200);
+      // Retrying a completion never grants a second route or ticket.
+      await client.call('POST', `/rooms/${room.id}/complete`, {});
+      const current = await badges();
+      expect(current.find(badge => badge.id === 'routes')).toMatchObject({ current: count, tier: count < 3 ? 1 : count < 6 ? 2 : 3 });
+      expect(current.find(badge => badge.id === 'places')).toMatchObject({ current: 1, tier: 1 });
+      expect(current.find(badge => badge.id === 'categories')).toMatchObject({ current: 3, tier: 1 });
+      expect(current.find(badge => badge.id === 'photo-places')?.current).toBe(0); // Text-only tickets contribute no cover image.
+      expect(current.find(badge => badge.id === 'companions')?.current).toBe(0); // Excludes the user themself.
+      await client.call('POST', `/rooms/${room.id}/leave`, {});
+    }
+    await stop(http); closeStores(); await serve();
+    expect((await badges()).find(badge => badge.id === 'routes')).toMatchObject({ current: 6, tier: 3 });
+  });
+
+  it('counts creator progress only after personally completing hosted rooms, including published tasks', async () => {
+    const client = new Client(), other = new Client();
+    const user = await client.onboard(), otherUser = await other.onboard('另一位朋友');
+    const first = await client.room();
+    const profile = async (id = user.id) => (await client.call<UserProfileDTO>('GET', `/users/${id}`)).data.badges!;
+    expect((await profile()).filter(badge => badge.tier > 0)).toHaveLength(1);
+    await client.call('POST', `/rooms/${first.room.id}/complete`, { checkIn: check() });
+    expect((await profile()).find(badge => badge.id === 'creator')).toMatchObject({ current: 1, tier: 1 });
+    expect((await profile(otherUser.id)).find(badge => badge.id === 'creator')).toMatchObject({ current: 0, tier: 0 });
+    const input: CreateTaskRequest = { title: '一起看看夜色', description: '拍下窗外的一盏灯。', type: 'anywhere', tags: ['night'], district: null, startTime: iso(Date.now() + 3_600_000), steps: [] };
+    const headers = { 'Idempotency-Key': 'badge-published-task' };
+    const published = await client.call<CreateTaskResultDTO>('POST', '/tasks', input, headers);
+    expect(published.status).toBe(201);
+    await client.call('POST', '/tasks', input, headers);
+    expect((await profile()).find(badge => badge.id === 'creator')).toMatchObject({ current: 1, tier: 1 });
+    await client.call('POST', `/rooms/${published.data.room.id}/complete`, { checkIn: check('窗外的记录', [], null) });
+    expect((await profile()).find(badge => badge.id === 'creator')).toMatchObject({ current: 2, tier: 1 });
+    const third = await client.room();
+    await client.call('POST', `/rooms/${third.room.id}/complete`, { checkIn: check() });
+    expect((await profile()).find(badge => badge.id === 'creator')).toMatchObject({ current: 3, tier: 2 });
+  });
+
   it('publishes a task and its first host room atomically, with durable idempotent replay', async () => {
     const client = new Client();
     const user = await client.onboard();
@@ -487,6 +564,46 @@ describe('Track A core rules over real HTTP and SQLite', () => {
       expect((await client.call<User>('PATCH', '/me', { interestTags })).data.interestTags).toEqual(interestTags);
     }
     expect((await client.call('PATCH', '/me', { interestTags: [] })).status).toBe(400);
+  });
+
+  it('keeps new profile walls empty and exposes only durable personal completions, without changing memberships', async () => {
+    const a = new Client(), b = new Client(), anonymous = new Client();
+    const first = await a.onboard(), second = await b.onboard();
+    const before = getStore().all('SELECT * FROM room_members ORDER BY roomId,userId');
+    for (const [client, user] of [[a, first], [b, second], [anonymous, first]] as const) {
+      expect((await client.call<UserProfileDTO>('GET', `/users/${user.id}`)).data.ticketCount).toBe(0);
+      const wall = (await client.call<Page<TicketSummaryDTO>>('GET', `/users/${user.id}/tickets`)).data;
+      expect(wall).toMatchObject({ total: 0, items: [], nextCursor: null });
+    }
+    expect(getStore().all('SELECT * FROM room_members ORDER BY roomId,userId')).toEqual(before);
+    for (const [id, count] of [['demo-lin', 2], ['demo-aman', 1], ['demo-chen', 1], ['demo-zhou', 1]] as const) {
+      expect((await a.call<UserProfileDTO>('GET', `/users/${id}`)).data.ticketCount).toBe(count);
+    }
+    const { room } = await a.room();
+    await a.call('POST', `/rooms/${room.id}/complete`, { checkIn: check() });
+    expect((await a.call<Page<TicketSummaryDTO>>('GET', `/users/${first.id}/tickets`)).data.items.map(item => item.roomId)).toEqual([room.id]);
+    expect((await a.call<UserProfileDTO>('GET', `/users/${first.id}`)).data.ticketCount).toBe(1);
+    // Pagination, member identities and demo flags do not grant anybody else's history.
+    const expected = ['memory-sinan', 'memory-sunset-1'];
+    getStore().db.prepare("UPDATE users SET demo = 0 WHERE id = 'demo-lin'").run();
+    const items: TicketSummaryDTO[] = []; let cursor: string | null = null;
+    do {
+      const result: Page<TicketSummaryDTO> = (await a.call<Page<TicketSummaryDTO>>('GET', `/users/demo-lin/tickets?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)).data;
+      expect(result.total).toBe(2); items.push(...result.items); cursor = result.nextCursor;
+    } while (cursor);
+    expect(items.map(item => item.roomId)).toEqual(expected);
+    expect(items.map(item => item.completedMembers.map(member => member.user.id)))
+      .toEqual([['demo-lin', 'demo-zhou'], ['demo-chen', 'demo-lin', 'demo-aman']]);
+    await stop(http); closeStores(); await serve();
+    expect((await b.call<SessionDTO>('GET', '/session')).data.user?.id).toBe(second.id);
+    expect((await b.call<UserProfileDTO>('GET', `/users/${second.id}`)).data.ticketCount).toBe(0);
+    for (const id of ['sinan-clue', 'suzhou-postcard']) expect((await b.call<Page<TicketSummaryDTO>>('GET', `/tasks/${id}/tickets`)).data.total).toBe(1);
+    expect(getStore().all('SELECT * FROM room_members WHERE userId = ?', second.id)).toHaveLength(0);
+    getStore().db.prepare("DELETE FROM ticket_memories WHERE roomId = 'memory-sinan'").run();
+    expect((await b.call<UserProfileDTO>('GET', '/users/demo-lin')).data.ticketCount).toBe(1);
+    for (const table of ['feed', 'check_ins', 'room_members']) getStore().db.prepare(`DELETE FROM ${table} WHERE roomId = 'memory-sinan'`).run();
+    getStore().db.prepare("DELETE FROM rooms WHERE id = 'memory-sinan'").run();
+    expect((await b.call<Page<TicketSummaryDTO>>('GET', '/users/demo-lin/tickets')).data.items.map(item => item.roomId)).toEqual(['memory-sunset-1']);
   });
 
   it('enforces same-origin cookie sessions, catalog profiles and explicit demo identity switches', async () => {

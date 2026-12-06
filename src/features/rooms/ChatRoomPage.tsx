@@ -24,11 +24,12 @@ function TaskFloat({ detail }: { detail: RoomDetailDTO }) {
   const index = next < 0 ? Math.max(0, task.steps.length - 1) : next;
   const step = task.steps[index];
   const completed = Boolean(myMembership?.completedAt);
+  const compact = task.type === 'anywhere' && !task.hook.trim();
   return <motion.div data-room-hero className={styles.taskDock} layoutId={heroIds.task(room.id)} transition={reduce ? { duration: 0 } : springs.page}>
     <LiquidGlass shape="card" density="light" className={styles.taskGlass} data-testid="task-float">
-      <Link className={styles.taskLink} data-anywhere={task.type === 'anywhere'} to={completed ? routes.ticket(room.id, 'chat') : routes.checkIn(room.id)}>
+      <Link className={styles.taskLink} data-anywhere={task.type === 'anywhere'} data-compact={compact} to={completed ? routes.ticket(room.id, 'chat') : routes.checkIn(room.id)}>
         <div className={styles.taskWords}>
-          {task.type === 'anywhere' ? <><p className={styles.taskMeta}><Globe2 size={13} />不限地点 · {startLabel(room.startTime)} · {members.length} 人在队伍中</p><p className={styles.taskTitle}>{task.hook}</p></> :
+          {task.type === 'anywhere' ? <><p className={styles.taskMeta}><Globe2 size={13} />不限地点 · {startLabel(room.startTime)} · {members.length} 人在队伍中</p>{!compact && <p className={styles.taskTitle}>{task.hook}</p>}</> :
             <><p className={styles.taskTitle}><span className={styles.pineDot} />{step?.name ?? task.title}</p>
               <div className={styles.taskProgress}>{task.type === 'route' && <div className={styles.progressDots} aria-label={`已打卡 ${checked.size} / ${task.steps.length} 站`}>{task.steps.map((s, i) => <span key={s.id} data-done={checked.has(i)} data-current={i === index}>{checked.has(i) ? <Check size={10} /> : i + 1}</span>)}</div>}<span>{startLabel(room.startTime)}</span></div></>}
         </div>

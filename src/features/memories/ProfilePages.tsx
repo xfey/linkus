@@ -1,13 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Settings2 } from 'lucide-react';
+import type { BadgeProgressDTO } from '../../../shared/contracts';
 import { useSession } from '../../shared/session/SessionProvider';
 import { useOverlays } from '../../shared/navigation/OverlayProvider';
 import { routes } from '../../shared/navigation/routes';
-import { Avatar, UserProfileSheet } from '../../shared/ui';
+import { Avatar, BadgeHoneycomb, UserProfileSheet } from '../../shared/ui';
 import { joinedDays, useCatalog, useProfile } from './data';
 import { InterestTags, LoadingNote, RequestError, TicketWall } from './components';
 import styles from './memories.module.css';
+
+function ProfileBadges({ badges, obtainedOnly = false }: { badges?: BadgeProgressDTO[]; obtainedOnly?: boolean }) {
+  if (!badges?.length) return null;
+  const obtained = badges.filter(badge => badge.tier > 0);
+  return <section className={styles.wall} aria-label="徽章">
+    <div className={styles.wallHeading}><h2>徽章</h2><span className={styles.count} aria-label={`已获得 ${obtained.length} / ${badges.length} 枚徽章`}>{obtained.length}/{badges.length}</span></div>
+    <BadgeHoneycomb badges={obtainedOnly ? obtained : badges} />
+  </section>;
+}
 
 export function MyProfilePage() {
   const { user, error, refresh } = useSession();
@@ -22,6 +32,8 @@ export function MyProfilePage() {
     </header>
     <InterestTags ids={user.interestTags} catalog={catalog.data} />
     {catalog.isError && <RequestError error={catalog.error} retry={() => { void catalog.refetch(); }} />}
+    {profile.isError && <RequestError error={profile.error} retry={() => { void profile.refetch(); }} />}
+    <ProfileBadges key={user.id} badges={profile.data?.badges} />
     <TicketWall userId={user.id} source="mine" count={profile.data?.ticketCount} />
   </section>;
 }
@@ -44,6 +56,7 @@ function UserPreview({ userId, open }: { userId: string; open: boolean }) {
     tags={profile.data && <InterestTags ids={profile.data.user.interestTags} catalog={catalog.data} />}>
     {!profile.data && (profile.isError ? <RequestError error={profile.error} retry={() => { void profile.refetch(); }} /> : <LoadingNote>正在翻开档案…</LoadingNote>)}
     {catalog.isError && <RequestError error={catalog.error} retry={() => { void catalog.refetch(); }} />}
+    <ProfileBadges badges={profile.data?.badges} obtainedOnly />
     <TicketWall userId={userId} source="profile" title="收集的票根" count={profile.data?.ticketCount} onOpen={closeAll} />
   </UserProfileSheet>;
 }

@@ -1,5 +1,6 @@
 export * from './LiquidGlass';
 export * from './BrandMark';
+export * from './BadgeHoneycomb';
 export * from './FloatingTabBar';
 export * from './BottomSheet';
 export * from './TicketStubCard';

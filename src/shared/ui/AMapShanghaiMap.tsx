@@ -30,6 +30,7 @@ export function AMapShanghaiMap(props: MapProps & { config: AMapConfig; onUnavai
     let active = true;
     let map: AMapInstance | null = null;
     let resize: ResizeObserver | undefined;
+    let attribution: MutationObserver | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const fail = () => { if (active) onUnavailable(); };
     setTiles('loading');
@@ -43,6 +44,15 @@ export function AMapShanghaiMap(props: MapProps & { config: AMapConfig; onUnavai
         dragEnable: !readonly, zoomEnable: !readonly, doubleClickZoom: !readonly,
         scrollWheel: false, keyboardEnable: !readonly, touchZoom: !readonly, rotateEnable: false, pitchEnable: false,
       });
+      // Some SDK instances leave their native credit empty after remounting.
+      // Repair that same node; keep the native logo and avoid a second attribution.
+      const restoreAttribution = () => {
+        const credit = element.current?.querySelector('.amap-copyright');
+        if (credit && !credit.textContent?.trim()) credit.textContent = `© ${new Date().getFullYear()} AutoNavi`;
+      };
+      attribution = new MutationObserver(restoreAttribution);
+      attribution.observe(element.current, { childList: true, subtree: true, characterData: true });
+      restoreAttribution();
       mapRef.current = map;
       timer = setTimeout(fail, 6000);
       map.on('complete', () => { if (active) { clearTimeout(timer); setTiles('ready'); } });
@@ -58,7 +68,7 @@ export function AMapShanghaiMap(props: MapProps & { config: AMapConfig; onUnavai
       setInstance({ map, sdk });
     }).catch(fail);
     return () => {
-      active = false; clearTimeout(timer); resize?.disconnect();
+      active = false; clearTimeout(timer); resize?.disconnect(); attribution?.disconnect();
       markers.current.clear(); line.current = null; fitted.current = false; dragging.current = null;
       mapRef.current = null;
       try { map?.destroy(); } catch { /* A failed SDK must not prevent the OSM fallback. */ }
@@ -140,6 +150,5 @@ export function AMapShanghaiMap(props: MapProps & { config: AMapConfig; onUnavai
   return <div className={styles.mapFrame} data-mode={mode} data-tiles={tiles} data-source="amap"
     data-testid={mode === 'pick' ? 'shanghai-pin-picker' : mode === 'preview' ? 'squad-map' : 'shanghai-map'}>
     <div ref={element} className={styles.map} role="group" aria-label={mode === 'pick' ? '拖动大头钉选择地点与路线' : '上海任务地图'} />
-    <a className={styles.amapAttribution} href="https://www.amap.com/" target="_blank" rel="noopener noreferrer">© 高德地图</a>
   </div>;
 }

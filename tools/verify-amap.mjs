@@ -77,7 +77,9 @@ try {
     expect(await page.evaluate(() => window.__amapMaps.at(-1).getMapStyle())).toBe('amap://styles/whitesmoke');
     expect(await page.evaluate(() => window.AMap.Browser.isWebGL)).toBe(true);
     await expect(map.locator('.amap-logo')).toBeVisible();
-    await expect(map.getByRole('link', { name: '© 高德地图', exact: true })).toBeVisible();
+    await expect(map.locator('.amap-copyright')).toBeVisible();
+    await expect(map.locator('.amap-copyright')).toContainText('AutoNavi');
+    await expect(map.getByRole('link', { name: '© 高德地图', exact: true })).toHaveCount(0);
     console.log(`Verified real AMap ${testId}`);
     return map;
   }
