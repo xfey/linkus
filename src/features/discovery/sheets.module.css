@@ -1,0 +1,37 @@
+.taskPreview { margin: -4px 0 24px; }
+.taskPreview > p { color: var(--color-secondary); margin-top: 8px; font-size: 12px; }
+.routePreview { display: flex; list-style: none; padding: 0 0 4px; margin: 12px 0 0; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.routePreview li { display: flex; align-items: center; gap: 4px; flex: none; font-size: 12px; }
+.routePreview li > span:last-child { padding: 4px 8px; background: var(--color-group); border-radius: var(--radius-pill); }
+.routeArrow { color: var(--color-muted); }
+.roomSection + .roomSection { margin-top: 20px; }
+.sectionLabel { font-size: 12px; font-weight: 500; color: var(--color-secondary); margin-bottom: 8px; }
+.roomList { display: grid; gap: 12px; }
+.roomCard { min-width: 0; padding: 12px; background: var(--color-group); border: 1px solid var(--color-line); border-radius: var(--radius-sheet-child); }
+.actionRow { display: flex; align-items: center; gap: 12px; }
+.actionRow > button { flex: none; }
+.roomInfo { flex: 1; min-width: 0; }
+.roomTime { font-size: 15px; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.roomPeople { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.roomAvatars { min-width: 0; flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; }
+.roomAvatars > button { flex: none; }
+.seats { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--color-secondary); font-size: 12px; white-space: nowrap; }
+.seats i { width: 4px; height: 4px; background: var(--color-pine); border-radius: 50%; }
+.meetupNote { color: var(--color-secondary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+.createFields { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.timeField { position: relative; display: flex; align-items: center; height: 44px; min-width: 0; flex: 1; border: 1px solid var(--color-line); border-radius: var(--radius-pill); background: var(--color-surface); }
+.timeDisplay { display: flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 12px; min-width: 0; }
+.timeDisplay > span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.timeField input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.timeField:focus-within { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+.timeField:has(input:disabled) { opacity: .5; }
+.capacityField { flex: none; }
+.capacityField select { width: 80px; height: 44px; border: 1px solid var(--color-line); border-radius: var(--radius-pill); padding-left: 8px; background: var(--color-surface); font-size: 12px; }
+.noteField { display: block; margin-top: 12px; }
+.noteField input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-surface); font-size: 12px; }
+.fieldError { margin-top: 8px; color: var(--color-secondary); font-size: 12px; }
+.noRooms { padding: 12px; background: var(--color-group); border-radius: var(--radius-sheet-child); color: var(--color-secondary); font-size: 12px; }
+.noRooms > button { padding-inline: 0; margin-top: 4px; }
+.ticketList { display: grid; gap: 16px; }
+.more { display: flex; justify-content: center; margin-top: 12px; }
+@media (max-width: 359px) { .capacityField select { width: 72px; } .timeDisplay svg { display: none; } }
