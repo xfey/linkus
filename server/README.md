@@ -1,9 +1,54 @@
-# Track A
+# Track A · Demo 后端
 
-本目录为 A 唯一可写范围，包含全部服务逻辑、测试、种子和素材。固定入口：`index.ts` 导出同步 `createApiRouter(): express.Router`；当前仅健康检查与501占位，不连接数据库。
+固定入口 `createApiRouter(): Router` 实现冻结契约的全部 26 个端点，健康检查为 `phase: 'demo'`。只依赖 `server/` 内模块、`shared/contracts/` 与已安装的根依赖。宿主负责 JSON 解析和 `/api`、`/uploads`、`/seed` 挂载。
 
-按 `../docs/04-tech-architecture.md` 实现全部26个 endpoint（健康已可用），共享请求校验与返回类型位于 `../shared/contracts/`。宿主已挂 `/api`；这里的 Router 路径不要重复加 /api。
+## 运行与数据
 
-推荐在本目录创建 `db/`（迁移、事务、仓储）、`routes/`、`services/`（推荐/AI/关闭扫描/上传）、`seed/`、`assets/`、各功能测试。`assets/` 映射 `/seed`，上传文件写 LINKUS_DATA_DIR/uploads，SQLite 写 LINKUS_DATA_DIR/linkus.sqlite。不要把种子图写到公共 public 目录。
+从仓库根目录运行宿主，端口和数据目录由各自 worktree 独立设置：
 
-优先验证容量竞争、首人24h与重启恢复、幂等、已完成人退出仍保留票根、文字单独完成、异步AI离线兜底及图片字节校验。身份是 Demo cookie 会话，切换不得绕开 shared SessionProvider。无需实现非 Demo 能力。
+```sh
+PORT=3101 LINKUS_DATA_DIR=server/.test-manual npm run dev
+# 演示结束后 Ctrl-C；保留数据目录可跨重启继续体验。
+```
+
+`LINKUS_DATA_DIR` 默认 `.data`，包含 `linkus.sqlite`、SQLite WAL/SHM 和 `uploads/`。首次启动在短事务内建表并填入版本化种子；以后启动不会重置用户改动或刷新历史日期。上传只保存处理后的 WebP。备份时停止宿主并复制整个数据目录。
+
+初始化恢复扫描、每分钟 `unref()` 扫描与每次请求/写事务前检查共同保证生命周期。无需单独启动常驻任务。`store.closeStores()` 是测试/嵌入宿主的释放入口，会关闭数据库、扫描计时器并中止 AI 请求。
+
+## 会话、写入与图片
+
+- 匿名 `GET /session` 返回 `{ user: null }`。创建身份设随机 HttpOnly、SameSite=Lax、Path=/ cookie，SQLite 只存 cookie 的 SHA-256。会话 30 天有效，切换身份时轮换 cookie；体验身份列表仅包含 5 位预置用户。
+- 写入检查 Origin，兼容同源 Referer / `Sec-Fetch-Site: same-origin`；跨站或缺少来源证明返回 403。命令行调用需要加 `Origin: <服务原点>`。所有写操作除创建轻身份外均需要会话。
+- 直接 HTTPS 使用 Secure cookie。若在反向代理后终止 HTTPS，设置服务端 `LINKUS_PUBLIC_ORIGIN=https://实际域名`，用于外部原点校验及 Secure cookie；不信任客户端任意转发头。
+- 开房、消息、打卡、完成、上传持久化 `Idempotency-Key`，同用户/方法/路径/键返回完整原始响应（含 requestId），修改 payload 返回 409。业务变更与幂等结果在同一 SQLite immediate 事务内提交。其他成员流转自身幂等。
+- 图片按字节识别，JPEG/PNG/WebP 静态图、10MiB / 4000 万像素以内；自动朝向、长边最多 1920、移除元数据、转 WebP 后临时文件原子 rename。损坏/不支持的图返回 415，文件超限返回 413。客户端只能引用本人的已上传图片；预置用户可以复用其已有种子打卡里的图片。头像必须来自 catalog。
+- 分页使用持久密钥签名游标，绑定排序键、ID、筛选和身份；聊天用时间 + 单调唯一 ID，在同一毫秒和服务器时钟回拨时也能继续增量读取。
+
+## 轻量 AI
+
+不开 Key 即可完整结算。每次个人完成在事务内更新本地短语与票根 revision，响应直接返回；可选润色随后在事务外发起。`AI_API_KEY`、`AI_BASE_URL`、`AI_MODEL` 对应兼容 Chat Completions 的服务，`AI_TIMEOUT_MS` 可缩短超时，最大固定为 2500ms。仅接受 4–40 字单行纯文本，限制响应字节量；断网、超时、服务错误及非法结果保持已有可用短语。新成员完成会中止旧润色，并以 revision 条件更新防止陈旧结果覆盖。密钥不会进入响应或日志。
+
+## 上海种子与素材
+
+- 5 位体验用户：阿满、小陈、林夕、小舟、陆陆，加入天数/兴趣各异。
+- 6 个策展任务：武康路落叶、苏州河日落、安福路细节、西岸发呆、午夜城市角落、每周一本书；地点为 WGS84，三种任务形态齐全。
+- 5 个开放房：武康路有两间；苏州河和夜色房已有暖场聊天、图文打卡卡片。
+- 8 张历史票根：全部有多人内容，路线票根包含多节点时间线；仅聚合有完成凭证的成员，退房不抹除完成记录。
+- 17 张本地 WebP，所有 `/seed` 引用真实存在。用户提供的上海照片和三位头像原始素材为小尺寸图片；适度重采样和锐化保留原构图。另以 Sharp 绘制三个场景和两位头像的中性插画，未把插画标成实拍，无外链依赖。
+
+`seed/catalog.ts` 管目录与任务内容，`seed/data.ts` 管版本化社区数据，素材已提交到 `assets/`。只有重新制作素材时才需原始照片目录：
+
+```sh
+node server/seed/build-assets.mjs <原始上海素材目录>
+```
+
+## 聚焦验证
+
+唯一业务测试文件 `server/server.test.ts`，共 10 条核心用例，通过真实临时 HTTP 服务和 SQLite 验证 26 个端点。测试数据与临时图片全部在 `server/.test-*`，测试退出后清除；无需 Chromium。
+
+```sh
+npm run typecheck
+node tools/check-boundaries.mjs --track A --base 37793a3
+npx vitest run server/server.test.ts
+flock /tmp/linkus-browser.lock bash -lc 'cd /home/ubuntu/projects/linkus-worktrees/track-a && npm run build'
+```
