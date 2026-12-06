@@ -71,14 +71,14 @@ try {
   });
   const base = 'http://127.0.0.1:3102';
 
-  // 1. Catalog-driven 2×4 onboarding, selection limits and single submission.
+  // 1. Catalog-driven 2×4 onboarding, one or all interests and single submission.
   await page.goto(`${base}/onboarding`);
   const interests = page.getByRole('group', { name: '兴趣标签' });
   await interests.getByRole('button', { name: '压马路', exact: true }).waitFor();
   const grid = await interests.evaluate(element => ({ count: element.children.length, columns: new Set([...element.children].map(child => child.getBoundingClientRect().x)).size }));
-  for (const label of ['压马路', '随手拍', '逛小店', '翻翻书']) await interests.getByRole('button', { name: label, exact: true }).click();
-  const limited = await interests.getByRole('button', { name: '喝一杯', exact: true }).isDisabled();
-  for (const label of ['逛小店', '翻翻书']) await interests.getByRole('button', { name: label, exact: true }).click();
+  for (const interest of catalog.interests) await interests.getByRole('button', { name: interest.label, exact: true }).click();
+  const allSelected = await interests.locator('[aria-pressed="true"]').count() === 8 && await interests.locator(':disabled').count() === 0;
+  for (const interest of catalog.interests.filter(item => item.id !== 'walk')) await interests.getByRole('button', { name: interest.label, exact: true }).click();
   await page.getByLabel('昵称', { exact: true }).fill('  阿满  ');
   await page.getByRole('button', { name: '选择小陈头像' }).click();
   await page.waitForTimeout(500); // Let the selection spring settle for the review image.
@@ -86,8 +86,8 @@ try {
   await page.getByRole('button', { name: '逛逛上海' }).evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click(); });
   await page.waitForURL('**/discover');
   await page.getByRole('heading', { name: '碰头' }).waitFor();
-  assert.deepEqual({ grid, limited, submissions: sessions.length, input: sessions[0] }, { grid: { count: 8, columns: 2 }, limited: true, submissions: 1, input: { nickname: '阿满', avatar: catalog.avatars[1]!.url, interestTags: ['walk', 'photo'] } });
-  console.log('PASS 1/5 引导：2×4、2–4 标签、头像昵称、重复提交保护');
+  assert.deepEqual({ grid, allSelected, submissions: sessions.length, input: sessions[0] }, { grid: { count: 8, columns: 2 }, allSelected: true, submissions: 1, input: { nickname: '阿满', avatar: catalog.avatars[1]!.url, interestTags: ['walk'] } });
+  console.log('PASS 1/5 引导：2×4、1–8 标签、头像昵称、重复提交保护');
 
   // 2. Collapsed controls, live facets, multidimensional filtering and empty reset.
   const filter = page.getByRole('button', { name: /^筛选/ });

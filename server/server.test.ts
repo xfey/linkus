@@ -16,6 +16,7 @@ import type { AssistantOptions } from './assistant';
 let root: string;
 let origin: string;
 let http: Server;
+let clientSequence = 0;
 const extras: Server[] = [];
 let originalEnv: NodeJS.ProcessEnv;
 class Client {
@@ -30,7 +31,7 @@ class Client {
     expect(json.meta.requestId).toBeTruthy();
     return { status: response.status, data: json.data, error: json.error, json, setCookie };
   }
-  async onboard(name = '测试朋友') {
+  async onboard(name = `测试朋友${++clientSequence}`) {
     const result = await this.call<SessionDTO>('POST', '/session', { nickname: name, avatar: '/seed/avatar_aman.webp', interestTags: ['walk', 'photo'] });
     expect(result.status).toBe(201);
     return result.data.user!;
@@ -407,43 +408,85 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     }
   });
 
-  it('merges existing shared histories into real profile walls without creating memberships or duplicate footprints', async () => {
+  it('shows only personal completions while preserving all original seed histories', async () => {
     const a = new Client(), b = new Client(), anonymous = new Client();
     const first = await a.onboard(), second = await b.onboard();
     const before = getStore().all('SELECT * FROM room_members ORDER BY roomId,userId');
     const expected = ['memory-sinan', 'memory-sunset-1'];
     for (const [client, user] of [[a, first], [b, second], [anonymous, first]] as const) {
-      expect((await client.call<UserProfileDTO>('GET', `/users/${user.id}`)).data.ticketCount).toBe(2);
+      expect((await client.call<UserProfileDTO>('GET', `/users/${user.id}`)).data.ticketCount).toBe(0);
       const wall = (await client.call<Page<TicketSummaryDTO>>('GET', `/users/${user.id}/tickets`)).data;
-      expect(wall.total).toBe(2); expect(wall.items.map(item => item.roomId)).toEqual(expected);
-      expect(wall.items.map(item => item.completedMembers.map(member => member.user.id)))
-        .toEqual([['demo-lin', 'demo-zhou'], ['demo-chen', 'demo-lin', 'demo-aman']]);
-      for (const ticket of wall.items) expect((await client.call<TicketCard>('GET', `/tickets/${ticket.roomId}`)).data.timelineCheckIns.length).toBe(ticket.completedMembers.length);
+      expect(wall.total).toBe(0); expect(wall.items).toEqual([]);
     }
     expect(getStore().all('SELECT * FROM room_members ORDER BY roomId,userId')).toEqual(before);
     expect((await a.call<UserProfileDTO>('GET', '/users/demo-zhou')).data.ticketCount).toBe(1);
     const { room } = await a.room();
     await a.call('POST', `/rooms/${room.id}/complete`, { checkIn: check() });
+    const latest = (await a.room()).room;
+    await a.call('POST', `/rooms/${latest.id}/complete`, { checkIn: check() });
     const items: string[] = []; let cursor: string | null = null;
     do {
       const result: Page<TicketSummaryDTO> = (await a.call<Page<TicketSummaryDTO>>('GET', `/users/${first.id}/tickets?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)).data;
-      expect(result.total).toBe(3); items.push(...result.items.map(item => item.roomId)); cursor = result.nextCursor;
+      expect(result.total).toBe(2); items.push(...result.items.map(item => item.roomId)); cursor = result.nextCursor;
     } while (cursor);
-    expect(items).toEqual([room.id, ...expected]);
-    expect((await a.call<UserProfileDTO>('GET', `/users/${first.id}`)).data.ticketCount).toBe(3);
-    // Existing membership in a shared ticket is not counted twice.
-    getStore().db.prepare("UPDATE users SET demo = 0 WHERE id = 'demo-lin'").run();
+    expect(items).toEqual([latest.id, room.id]);
+    expect((await a.call<UserProfileDTO>('GET', `/users/${first.id}`)).data.ticketCount).toBe(2);
     expect((await a.call<Page<TicketSummaryDTO>>('GET', '/users/demo-lin/tickets')).data.items.map(item => item.roomId)).toEqual(expected);
     await stop(http); closeStores(); await serve();
     expect((await b.call<SessionDTO>('GET', '/session')).data.user?.id).toBe(second.id);
-    expect((await b.call<UserProfileDTO>('GET', `/users/${second.id}`)).data.ticketCount).toBe(2);
+    expect((await b.call<UserProfileDTO>('GET', `/users/${second.id}`)).data.ticketCount).toBe(0);
     for (const id of ['sinan-clue', 'suzhou-postcard']) expect((await b.call<Page<TicketSummaryDTO>>('GET', `/tasks/${id}/tickets`)).data.total).toBe(1);
     expect(getStore().all('SELECT * FROM room_members WHERE userId = ?', second.id)).toHaveLength(0);
-    getStore().db.prepare("DELETE FROM ticket_memories WHERE roomId = 'memory-sinan'").run();
-    expect((await b.call<UserProfileDTO>('GET', `/users/${second.id}`)).data.ticketCount).toBe(1);
-    for (const table of ['feed', 'check_ins', 'room_members']) getStore().db.prepare(`DELETE FROM ${table} WHERE roomId = 'memory-sinan'`).run();
-    getStore().db.prepare("DELETE FROM rooms WHERE id = 'memory-sinan'").run();
-    expect((await b.call<Page<TicketSummaryDTO>>('GET', `/users/${second.id}/tickets`)).data.items.map(item => item.roomId)).toEqual(['memory-sunset-1']);
+    expect((await b.call<Page<TicketSummaryDTO>>('GET', `/users/${second.id}/tickets`)).data.items).toEqual([]);
+    expect(getStore().all("SELECT * FROM room_members WHERE userId LIKE 'demo-%' ORDER BY roomId,userId")).toEqual(before);
+  });
+
+  it('matches normalized demo nicknames, keeping their avatars and completed photos', async () => {
+    const client = new Client();
+    const snapshot = () => ['rooms', 'room_members', 'check_ins', 'ticket_memories'].map(table => getStore().all(`SELECT * FROM ${table} ORDER BY rowid`));
+    const before = snapshot();
+    for (const [nickname, id, tickets] of [['阿满', 'demo-aman', 1], ['小陈', 'demo-chen', 1], ['林夕', 'demo-lin', 2], ['小舟', 'demo-zhou', 1], ['陆陆', 'demo-lu', 0]] as const) {
+      const avatar = getStore().user(id).avatar;
+      const result = await client.call<SessionDTO>('POST', '/session', { nickname: ` ${nickname} `, avatar: '/seed/avatar_aman.webp', interestTags: ['photo'] });
+      expect(result.status).toBe(201);
+      expect(result.data.user).toMatchObject({ id, nickname, avatar, interestTags: ['photo'] });
+      expect((await client.call<UserProfileDTO>('GET', `/users/${id}`)).data.ticketCount).toBe(tickets);
+    }
+    const lin = (await client.call<Page<TicketSummaryDTO>>('GET', '/users/demo-lin/tickets')).data;
+    expect(lin.items.map(item => item.task.title)).toEqual(['身边的隐藏角落', '三张照片组成明信片']);
+    expect(lin.items.map(item => item.heroImage)).toEqual(['/seed/real_caohejing_train.webp', '/seed/real_park_walkway.webp']);
+    expect(snapshot()).toEqual(before);
+  });
+
+  it('reuses a real nickname across sessions and rejects conflicting profile changes', async () => {
+    const a = new Client(), b = new Client();
+    const first = await a.onboard('同一个朋友');
+    const { room } = await a.room(); await a.call('POST', `/rooms/${room.id}/complete`, { checkIn: check() });
+    await stop(http); closeStores(); await serve();
+    const again = await b.call<SessionDTO>('POST', '/session', { nickname: ' 同一个朋友 ', avatar: '/seed/avatar_lin.webp', interestTags: [...INTEREST_IDS] });
+    expect(again.status).toBe(201);
+    expect(again.data.user).toMatchObject({ id: first.id, avatar: '/seed/avatar_lin.webp', interestTags: [...INTEREST_IDS], joinedAt: first.joinedAt });
+    expect(getStore().all('SELECT id FROM users WHERE nickname = ?', first.nickname)).toHaveLength(1);
+    expect((await b.call<Page<TicketSummaryDTO>>('GET', `/users/${first.id}/tickets`)).data.items.map(item => item.roomId)).toEqual([room.id]);
+    const other = await new Client().onboard('另一位朋友');
+    for (const nickname of ['林夕', other.nickname]) {
+      const result = await b.call('PATCH', '/me', { nickname, interestTags: ['books'] });
+      expect(result.status).toBe(409); expect(result.error).toMatchObject({ code: 'CONFLICT', message: '这个昵称已经被用过了，换一个吧' });
+    }
+    expect(getStore().user(first.id).interestTags).toEqual([...INTEREST_IDS]);
+    expect((await b.call<User>('PATCH', '/me', { nickname: first.nickname })).status).toBe(200);
+  });
+
+  it('accepts one or eight profile interests but rejects empty selections', async () => {
+    const client = new Client();
+    const input = { nickname: '兴趣边界', avatar: '/seed/avatar_aman.webp' };
+    expect((await client.call('POST', '/session', { ...input, interestTags: [] })).status).toBe(400);
+    for (const interestTags of [['photo'], [...INTEREST_IDS]]) {
+      const session = await client.call<SessionDTO>('POST', '/session', { ...input, interestTags });
+      expect(session.status).toBe(201); expect(session.data.user?.interestTags).toEqual(interestTags);
+      expect((await client.call<User>('PATCH', '/me', { interestTags })).data.interestTags).toEqual(interestTags);
+    }
+    expect((await client.call('PATCH', '/me', { interestTags: [] })).status).toBe(400);
   });
 
   it('enforces same-origin cookie sessions, catalog profiles and explicit demo identity switches', async () => {
@@ -465,7 +508,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect((await client.call('PATCH', '/me', { interestTags: ['photo', 'photo'] })).status).toBe(400);
     expect((await client.call<User>('PATCH', '/me', { nickname: '慢慢走' })).data.nickname).toBe('慢慢走');
     const profile = (await client.call<UserProfileDTO>('GET', `/users/${originalId}`)).data;
-    expect(profile).toMatchObject({ joinedDays: 1, ticketCount: 2 });
+    expect(profile).toMatchObject({ joinedDays: 1, ticketCount: 0 });
     await client.switch('demo-aman');
     expect(client.cookie).not.toBe(oldCookie);
     expect((await client.call<SessionDTO>('GET', '/session', undefined, { cookie: oldCookie })).data.user).toBeNull();
@@ -662,7 +705,7 @@ describe('Track A core rules over real HTTP and SQLite', () => {
     expect(joined.data.ticket.completedMembers.map(member => member.user.id)).toContain(otherUser.id);
     const publicTicket = await new Client().call<TicketCard>('GET', `/tickets/${room.id}`);
     expect(publicTicket.status).toBe(200);
-    expect((await a.call<UserProfileDTO>('GET', `/users/${firstUser.id}`)).data.ticketCount).toBe(3);
+    expect((await a.call<UserProfileDTO>('GET', `/users/${firstUser.id}`)).data.ticketCount).toBe(1);
     expect((await a.call<Page<TicketSummaryDTO>>('GET', '/tasks/westbund-outdoor/tickets')).data.items.some(item => item.roomId === room.id)).toBe(true);
     expect(getStore().all("SELECT id FROM feed WHERE roomId = ? AND userId = ? AND kind = 'complete_notice'", room.id, firstUser.id)).toHaveLength(1);
     expect((await a.call<MemoryResultDTO>('POST', `/tickets/${room.id}/memory`, {})).data.status).toBe('ready');

@@ -3,7 +3,7 @@ import type { CatalogDTO, CreateTaskResultDTO, CheckInResultDTO, CompleteResultD
 import type { CheckInRequest, CompleteRoomRequest, CreateRoomRequest, CreateTaskRequest, CreateSessionRequest, SendMessageRequest, SwitchIdentityRequest, UpdateProfileRequest } from './requests';
 
 export const CONTRACT_VERSION = 1;
-export const ERROR_CODES = ['VALIDATION_ERROR', 'UNAUTHENTICATED', 'FORBIDDEN', 'NOT_FOUND', 'ROOM_FULL', 'ROOM_CLOSED', 'MEMBER_REMOVED', 'ALREADY_COMPLETED', 'EMPTY_COMPLETION', 'IDEMPOTENCY_CONFLICT', 'UPLOAD_TOO_LARGE', 'UNSUPPORTED_IMAGE', 'INTERNAL_ERROR', 'NOT_IMPLEMENTED'] as const;
+export const ERROR_CODES = ['VALIDATION_ERROR', 'UNAUTHENTICATED', 'FORBIDDEN', 'NOT_FOUND', 'CONFLICT', 'ROOM_FULL', 'ROOM_CLOSED', 'MEMBER_REMOVED', 'ALREADY_COMPLETED', 'EMPTY_COMPLETION', 'IDEMPOTENCY_CONFLICT', 'UPLOAD_TOO_LARGE', 'UNSUPPORTED_IMAGE', 'INTERNAL_ERROR', 'NOT_IMPLEMENTED'] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 export interface ApiMeta { requestId: string }
 export interface ApiSuccess<T> { data: T; meta: ApiMeta }

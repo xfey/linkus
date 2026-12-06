@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { checkInSchema, completeRoomSchema, createRoomSchema, createSessionSchema, taskQuerySchema } from '../shared/contracts';
+import { checkInSchema, completeRoomSchema, createRoomSchema, createSessionSchema, INTEREST_IDS, taskQuerySchema } from '../shared/contracts';
 
 describe('frozen requests', () => {
-  it('keeps the 2–4 unique interests onboarding boundary', () => {
+  it('accepts one through all eight unique interests and rejects an empty selection', () => {
     const input = { nickname: ' 阿满 ', avatar: '/seed/avatars/a.webp', interestTags: ['walk', 'books'] };
     expect(createSessionSchema.parse(input).nickname).toBe('阿满');
     expect(createSessionSchema.safeParse({ ...input, interestTags: ['walk', 'walk'] }).success).toBe(false);
-    expect(createSessionSchema.safeParse({ ...input, interestTags: ['walk'] }).success).toBe(false);
+    expect(createSessionSchema.safeParse({ ...input, interestTags: [] }).success).toBe(false);
+    expect(createSessionSchema.safeParse({ ...input, interestTags: ['walk'] }).success).toBe(true);
+    expect(createSessionSchema.safeParse({ ...input, interestTags: [...INTEREST_IDS] }).success).toBe(true);
   });
   it('allows text-only check-in but never an empty submission', () => {
     expect(checkInSchema.parse({ stepIndex: null, images: [], note: ' 今晚的风很好 ' }).note).toBe('今晚的风很好');

@@ -25,18 +25,21 @@ export function OnboardingPage() {
   const locked = useRef(false);
   const selectedAvatar = avatar || catalog.data?.avatars[0]?.url || '';
   const busy = submitting || session.isChangingIdentity;
-  const valid = tags.length >= 2 && tags.length <= 4 && nickname.trim().length > 0 && Boolean(selectedAvatar);
+  const valid = tags.length >= 1 && nickname.trim().length > 0 && Boolean(selectedAvatar);
 
   if (session.status === 'ready' && !busy) return <Navigate to={routes.discover} replace />;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!valid || locked.current || busy) return;
+    if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
+    window.scrollTo(0, 0);
     locked.current = true;
     setSubmitting(true);
     setError(null);
     try {
       await session.onboard({ nickname: nickname.trim(), avatar: selectedAvatar, interestTags: tags });
+      window.scrollTo(0, 0);
       navigate(routes.discover, { replace: true });
     } catch (failure) {
       if (!(failure instanceof DOMException && failure.name === 'AbortError')) setError(failure);
@@ -50,7 +53,7 @@ export function OnboardingPage() {
     <header className={styles.heading}>
       <div className={styles.brand}><BrandMark size={28} /><span>碰头</span></div>
       <h1>最近想怎么逛上海？</h1>
-      <p aria-live="polite">挑 2–4 个喜欢的节奏</p>
+      <p aria-live="polite">至少挑 1 个喜欢的节奏</p>
     </header>
     {catalog.isPending && <div className={styles.interests} role="status" aria-label="正在载入兴趣">
       {Array.from({ length: 8 }, (_, index) => <div key={index} className={styles.placeholder} />)}
@@ -61,7 +64,7 @@ export function OnboardingPage() {
         const selected = tags.includes(interest.id);
         const Icon = interestIcons[interest.icon];
         return <motion.button key={interest.id} type="button" className={styles.interest}
-          aria-label={interest.label} aria-pressed={selected} disabled={busy || (!selected && tags.length === 4)}
+          aria-label={interest.label} aria-pressed={selected} disabled={busy}
           whileTap={reduce ? undefined : { scale: .97 }} transition={springs.selection}
           onClick={() => setTags(current => selected ? current.filter(id => id !== interest.id) : [...current, interest.id])}>
           <span className={styles.interestIcon}><Icon size={20} aria-hidden="true" /></span>

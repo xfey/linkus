@@ -8,7 +8,7 @@
 
 已实现：
 
-- `OnboardingPage.tsx`：catalog 驱动的图标、兴趣与头像，2–4 标签限制，统一会话提交。
+- `OnboardingPage.tsx`：catalog 驱动的图标、兴趣与头像，至少 1 个、可全选 8 个标签，统一会话提交。
 - `DiscoverPage.tsx` / `TaskCard.tsx`：折叠筛选、服务端 facets、16:10 插画封面、叠层头像与聚合小队数。卡片不额外拉每个任务的房间列表。
 - `DiscoveryOverlays.tsx`：共享 OSM 预览、顶部足迹入口、同级加入/创建、上海时间、失败后保留草稿和幂等键；从头像档案返回保留表单；足迹纯浏览及共享 URL 跳转。
 - 查询均带身份 scope 与 AbortSignal；创建/加入返回只失效发起身份，卸载中止请求。错误在原位显示，401 刷新会话，409 更新组队信息。

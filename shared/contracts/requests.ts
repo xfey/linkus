@@ -3,7 +3,7 @@ import { INTEREST_IDS } from './domain';
 
 export const LIMITS = { imageBytes: 10 * 1024 * 1024, imagePixels: 40_000_000, imagesPerCheckIn: 4, messageLength: 500, noteLength: 300, nicknameLength: 16 } as const;
 const interest = z.enum(INTEREST_IDS);
-const interests = z.array(interest).min(2).max(4).refine(v => new Set(v).size === v.length, '不要重复选择兴趣');
+const interests = z.array(interest).min(1, '至少挑 1 个喜欢的节奏').refine(v => new Set(v).size === v.length, '不要重复选择兴趣');
 const localImage = z.string().max(512).regex(/^\/(?:uploads|seed)\/[A-Za-z0-9_./-]+$/, '请选择本地图片').refine(value => !value.split('/').some(part => part === '..' || part === '.'), '请选择本地图片');
 const nickname = z.string().trim().min(1).max(LIMITS.nicknameLength);
 export const createSessionSchema = z.object({ nickname, avatar: localImage, interestTags: interests }).strict();

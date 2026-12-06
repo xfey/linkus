@@ -3,7 +3,7 @@
 .shapes button { min-height: 40px; border: 1px solid transparent; border-radius: var(--radius-pill); background: transparent; color: var(--color-secondary); font-size: 13px; transition: background .2s, color .2s; }
 .shapes button[aria-pressed='true'] { background: var(--color-pine-soft); color: var(--color-pine-ink); border-color: var(--color-pine-border); font-weight: var(--weight-semibold); }
 .basics { display: grid; gap: 10px; }
-.basics > input, .basics > textarea { width: 100%; border: 1px solid var(--color-line); border-radius: 12px; padding: 12px; background: var(--color-surface); font-size: 15px; }
+.basics > input, .basics > textarea { width: 100%; border: 1px solid var(--color-line); border-radius: 12px; padding: 12px; background: var(--color-surface); font-size: 16px; }
 .basics > textarea { resize: none; min-height: 70px; }
 .basics > input:focus, .basics > textarea:focus { outline: none; border-color: var(--color-map-marker-line); box-shadow: 0 0 0 3px var(--color-focus-halo); }
 .coverRow { display: flex; align-items: center; gap: 8px; min-height: 44px; }

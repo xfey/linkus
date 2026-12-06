@@ -156,7 +156,7 @@ npm run build
 
 ### 请求和聚合细节
 
-- CreateSessionRequest=`{nickname,avatar,interestTags}`：昵称 trim 后 1–16 字，头像用 catalog 中的本地路径，兴趣去重后 2–4。UpdateProfileRequest 是非空的部分字段对象。
+- CreateSessionRequest=`{nickname,avatar,interestTags}`：昵称 trim 后 1–16 字，头像用 catalog 中的本地路径，兴趣至少 1 个、可全选 8 个，不允许重复。UpdateProfileRequest 是非空的部分字段对象。
 - CreateTaskRequest=`{title,description,type,tags,district,coverImage?,steps,durationMin?,capacity?,startTime,meetupNote?}`：严格 Zod 对象（包括嵌套站点和坐标）；标题 trim 后 1–24 字，描述 1–160 字，兴趣去重后 1–3 个合法标签。district 为 string/null，不限地点必须 null；其他形态传 null 时以首站匹配最近上海片区。单地标恰好 1 站，路线 2–4 站，不限地点空数组；站名 1–24 字、WGS84 有限坐标、站点提示可选最多 160 字。capacity 可选，保留 2–6 整数旧请求兼容，缺省 6，仅供原 SQLite 约束存储，不再作为加入条件。startTime 为有效 ISO，事务内按服务端当前时间拒绝过去时间；备注最多 120 字。可选时长为 1–1440 整数分钟，默认单地标45/路线60/不限地点30。
 - 任务封面可省略，默认分别为 `/seed/wukang_perspectives.webp`、`/seed/suzhou_postcard.webp`、`/seed/night_city.webp`；指定封面须是真实存在的本地 `/seed/*.webp` 或本人已上传的 `/uploads/*.webp`，沿用真实上传处理管线。描述映射为 hook 与默认节点提示；默认破冰与提交提示均为空串，不自动补写文案。
 - `POST /tasks` 是第 27 个接口。`write()` 的单个 SQLite immediate 短事务内依次写入 Task、首间公开 Room、当前用户 host 成员、joined 系统消息与幂等响应；任一失败整体回滚。直接复用 Rooms.create 的开始时间检查，无事务内上传或 AI。返回 `{task:Task,room:Room}`，成功失效发起时 identity scope 缓存，关闭抽屉并跳 `routes.room(room.id)`；同键重试在时间重新校验前回放原始 201，payload 改变返回 409。
@@ -287,7 +287,7 @@ HTTP 入口 `createHttpApp` 设置 `app.set('trust proxy', 1)`；单层反代需
 
 迁移在单个事务内更新指定种子任务；只匹配具名历史房间内完成前的原始 demo 图片，保留日期与真实用户记录。仅在没有额外活动时移除 `memory-sinan` 的原始第三位种子成员；进行中明信片房间只更新初次播种前的种子打卡与指定旧热场消息，不改用户上传、成员、房间或幂等响应。版本标记保证重启幂等，票根 updatedAt 更新以刷新旧会话缓存。
 
-`Store.userTicketRooms()` 是公开个人墙列表与计数的共同来源：真实档案用户（demo = 0）合并两张实际存在且已完成的历史票根，再与自己的成员完成记录按 room 去重；示例用户仅按成员记录查询。排序与分页仍由 Discovery 的完成时间 / roomId 游标执行。读取不会创建 room_members 或复制票根；任务足迹与推荐历史继续按实际记录计算。
+`Store.userTicketRooms()` 是个人墙列表与计数的共同来源：所有用户仅查询本人 `room_members.completedAt IS NOT NULL` 的房间，不合并任何种子历史。排序与分页仍由 Discovery 的完成时间 / roomId 游标执行。读取不会创建 room_members 或复制票根；任务足迹与推荐历史继续按实际记录计算。
 
 v6 验收：30/30 单测覆盖旧库幂等迁移、真实记录保留、双用户个人墙成员隔离、分页去重与缺失房间；typecheck、边界检查、加锁生产构建和 17 张高清截图通过。真实浏览器验证 `?from=mine` 打开两张完整实拍时间线、老会话刷新、明信片三处隐藏地图、漕河泾新封面与完整地名；console / page / HTTP ≥400 为 0，验证进程与临时数据已清理。未触碰生产服务或生产数据库。
 
@@ -306,3 +306,11 @@ SQLite user_version=2：旧 feed 表在关闭外键检查后，以 immediate 事
 模型上下文包含任务标题、形态、片区、hook、提交提示、站点、已打卡 / 下一站与最近六条聊天或打卡摘要，明确素材不是指令。参数 temperature=0.6、max_tokens=48；6 秒超时，响应流最多 32KB。要求 8–26 字实操动作，清洗引号 / 换行 / Markdown；只接受 4–36 字、无套话 / emoji / 链接 / 任务名复读的纯文本，截断输出丢弃。关闭房间或进程后不落提示；任何失败静默，不生成硬编码替代句。
 
 本轮验收：40/40 单测覆盖执行期触发、逐站去重、跨重启去重、单房并发、两类冷却、异常静默及 v1 feed 原行 / 索引完整迁移；HTTP 集成测试确认模型未返回时真人消息已获 201，幂等重放与加入不重触发。加锁 build 和单 Chromium 的 19 张截图验收通过；隔离服务真实 DeepSeek 联调成功，真人消息响应 54ms，助手 userId / user 均为 null，成员无增减。
+
+### 昵称匹配与个人票根归属
+
+POST /session 在 immediate 事务中以 trim 后的 nickname 查询用户，按 `demo DESC, joinedAt ASC` 选择已有账号，匹配后复用 id、加入时间、房间与票根，更新兴趣；真实账号同步头像，预置账号保留原头像。没有同名账号才创建 demo=0 用户。头像从不参与账号匹配；旧库已有重名行不删除或合并。PATCH /me 对他人占用的昵称返回 409 CONFLICT 与「这个昵称已经被用过了，换一个吧」，冲突时不写入其他资料。个人票根与计数统一按本人完成成员记录查询，撤销 v6 的历史票根读侧合并，保留两张实拍种子及其原成员。无需变更或清理业务表。
+
+兴趣契约接受 1–8 个合法且不重复的标签，空数组仍为 400。`.ai.env` 与 `.amap.env` 均忽略入 Git，不读取高德密钥用于本轮修改。
+
+本轮单元验收：43/43 测试、typecheck 与边界检查通过。新增用例覆盖新昵称同头像注册无票根、林夕保留两张实拍票根、老昵称跨会话复用、昵称冲突 409、空兴趣 400 及 1 个 / 8 个兴趣保存；旧有房主移出、归档、幂等与 AI 边界测试继续通过。

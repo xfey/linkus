@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
@@ -27,6 +27,28 @@ export function AppShell({ children, overlays }: { children: ReactNode; overlays
   // Reset before page effects restore their own position (e.g. the latest chat
   // card when returning from check-in with an already populated feed cache).
   useLayoutEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [pathname]);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    let previousHeight = viewport?.height ?? window.innerHeight;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const isInput = (element: EventTarget | null) => element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+    const focusOut = (event: FocusEvent) => {
+      if (!isInput(event.target)) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!isInput(document.activeElement)) window.scrollTo(0, 0);
+      }, 60);
+    };
+    const resize = () => {
+      if (!viewport) return;
+      const restored = viewport.height > previousHeight && viewport.height >= window.innerHeight - 1;
+      if (viewport.scale === 1 && restored) window.scrollTo(0, 0);
+      previousHeight = viewport.height;
+    };
+    document.addEventListener('focusout', focusOut);
+    viewport?.addEventListener('resize', resize);
+    return () => { clearTimeout(timer); document.removeEventListener('focusout', focusOut); viewport?.removeEventListener('resize', resize); };
+  }, []);
   return <div className={styles.stage} style={{ height: viewportHeight }}><div className={styles.viewport} data-testid="app-viewport">
     <motion.div className={styles.scene} data-testid="app-scene"
       animate={{ scale: depth > 0 && !reduce ? .96 : 1, borderRadius: depth > 0 ? 28 : 0, y: depth > 0 && !reduce ? -6 : 0 }}

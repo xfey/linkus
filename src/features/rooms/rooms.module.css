@@ -114,8 +114,8 @@
 .uploadState, .uploadRetry { position: absolute; bottom: 0; left: 0; right: 0; font-size: var(--font-meta); text-align: center; background: var(--color-canvas); padding: 8px; color: var(--color-secondary); }
 .uploadRetry { border: 0; min-height: 44px; text-decoration: underline; }
 .noteCount { text-align: right; color: var(--color-muted); font-size: 11px; }
-.noteInput { display: block; width: 100%; resize: none; min-height: 100px; border: 0; border-bottom: 1px solid var(--color-line); background: transparent; border-radius: 0; padding: 12px 0; font-size: 15px; line-height: 1.65; }
-.noteInput::placeholder { color: var(--color-muted); font-size: 13px; }
+.noteInput { display: block; width: 100%; resize: none; min-height: 100px; border: 0; border-bottom: 1px solid var(--color-line); background: transparent; border-radius: 0; padding: 12px 0; font-size: 16px; line-height: 1.65; }
+.noteInput::placeholder { color: var(--color-muted); }
 .noteInput:focus { outline: none; border-bottom-color: var(--color-pine); }
 .submitButton { width: 100%; margin-top: 20px; padding-inline: 12px; }
 .submitButton + .submitButton { margin-top: 4px; }

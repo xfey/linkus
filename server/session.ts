@@ -51,9 +51,16 @@ export class Sessions {
   }
   create(req: Request, res: Response, input: CreateSessionRequest) {
     this.avatar(input.avatar);
-    const id = `user_${randomUUID()}`;
     return this.store.atomic(() => {
-      this.store.db.prepare('INSERT INTO users VALUES (?,?,?,?,?,0)').run(id, input.nickname, input.avatar, JSON.stringify(input.interestTags), iso());
+      const nickname = input.nickname.trim();
+      const existing = this.store.one<{ id: string; demo: number }>('SELECT id,demo FROM users WHERE nickname = ? ORDER BY demo DESC, joinedAt ASC LIMIT 1', nickname);
+      const id = existing?.id ?? `user_${randomUUID()}`;
+      if (existing) {
+        this.store.db.prepare('UPDATE users SET interestTags = ?, avatar = CASE WHEN demo = 0 THEN ? ELSE avatar END WHERE id = ?')
+          .run(JSON.stringify(input.interestTags), input.avatar, id);
+      } else {
+        this.store.db.prepare('INSERT INTO users VALUES (?,?,?,?,?,0)').run(id, nickname, input.avatar, JSON.stringify(input.interestTags), iso());
+      }
       return this.set(req, res, id);
     });
   }
@@ -65,6 +72,9 @@ export class Sessions {
     if (input.avatar) this.avatar(input.avatar);
     return this.store.atomic(() => {
       const user = { ...this.store.user(userId), ...input };
+      if (input.nickname !== undefined && this.store.one('SELECT 1 FROM users WHERE nickname = ? AND id != ?', user.nickname, userId)) {
+        fail(409, 'CONFLICT', '这个昵称已经被用过了，换一个吧');
+      }
       this.store.db.prepare('UPDATE users SET nickname = ?, avatar = ?, interestTags = ? WHERE id = ?').run(user.nickname, user.avatar, JSON.stringify(user.interestTags), userId);
       return this.store.user(userId);
     });

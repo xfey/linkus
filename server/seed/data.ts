@@ -3,7 +3,6 @@ import type { CheckIn, InterestTag, RoomFeedItem, User } from '../../shared/cont
 import { DAY, eventId, insertCheckIn, insertFeed, iso } from '../db';
 import { catalog, tasks } from './catalog';
 
-export const sharedHistoryRoomIds = ['memory-sunset-1', 'memory-sinan'] as const;
 
 const people: { id: string; nickname: string; days: number; tags: InterestTag[] }[] = [
   { id: 'aman', nickname: '阿满', days: 28, tags: ['walk', 'photo', 'books'] },

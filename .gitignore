@@ -3,6 +3,7 @@ dist/
 .env
 .env.*
 .ai.env
+.amap.env
 !.env.example
 .data/
 *.db
